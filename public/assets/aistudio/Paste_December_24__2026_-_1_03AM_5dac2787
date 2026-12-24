@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    :root[data-theme="light"] {
+      --bg-main: #f3f4f6; --bg-card: #ffffff; --bg-nested: #e5e7eb;
+      --border-color: #d1d5db; --text-main: #111827; --text-muted: #4b5563;
+      --text-accent: #0284c7; --bar-bg: #d1d5db; --shadow: 0 4px 6px rgba(0,0,0,0.05);
+    }
+    :root[data-theme="dark"] {
+      --bg-main: #111827; --bg-card: #1f2937; --bg-nested: #111827;
+      --border-color: #374151; --text-main: #f3f4f6; --text-muted: #9ca3af;
+      --text-accent: #4fc3f7; --bar-bg: #374151; --shadow: 0 4px 6px rgba(0,0,0,0.3);
+    }
+
+    body { margin: 0; background: var(--bg-main); color: var(--text-main); font-family: 'Segoe UI', Tahoma, sans-serif; transition: 0.2s; }
+    .header { background: var(--bg-card); padding: 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--border-color); }
+    h1 { margin: 0; font-size: 26px; color: var(--text-accent); }
+    .sync-time { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+    .container { padding: 20px; max-width: 1200px; margin: auto; }
+    
+    .nav-bar { display: flex; gap: 10px; margin-bottom: 20px; }
+    .nav-btn { background: var(--bg-card); color: var(--text-muted); border: 1px solid var(--border-color); padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 14px; transition: 0.2s; }
+    .nav-btn.active { background: var(--text-accent); color: #111827; border-color: var(--text-accent); }
+    .nav-btn:hover:not(.active) { background: var(--border-color); color: var(--text-main); }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+    
+    .card { background: var(--bg-card); border-radius: 12px; padding: 20px; box-shadow: var(--shadow); border: 1px solid var(--border-color); display: flex; flex-direction: column; }
+    .card-title { font-size: 14px; color: var(--text-muted); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid var(--border-color); padding-bottom: 5px; }
+    .data-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dotted var(--border-color); }
+    .data-row:last-child { border-bottom: none; }
+    
+    .bar-container { background: var(--bar-bg); border-radius: 6px; height: 18px; width: 100%; margin-top: 8px; overflow: hidden; position: relative; }
+    .bar-fill { height: 100%; border-radius: 6px; transition: width 0.5s ease-in-out; }
+    .bar-text { position: absolute; top: 0; left: 0; width: 100%; height: 100%; text-align: center; font-size: 12px; line-height: 18px; font-weight: bold; color: #ffffff; text-shadow: 1px 1px 2px #000000; z-index: 2; }
+    
+    .cooldown-grid { display: flex; justify-content: space-between; background: var(--bg-nested); padding: 10px; border-radius: 8px; margin-top: 15px; border: 1px solid var(--border-color);}
+    .cd-item { text-align: center; font-size: 12px; display: flex; flex-direction: column;}
+    
+    .roster-table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
+    .roster-table th { padding: 12px; border-bottom: 2px solid var(--border-color); color: var(--text-muted); text-transform: uppercase; font-size: 12px; }
+    .roster-table td { padding: 12px; border-bottom: 1px solid var(--border-color); }
+    .roster-table tr:last-child td { border-bottom: none; }
+    .roster-table tr:hover { background: rgba(0,0,0,0.1); }
+    
+    .flag-inactive { border-left: 4px solid #ef4444 !important; background: rgba(239, 68, 68, 0.05); }
+    .flag-addiction { color: #f97316; font-weight: bold; }
+    
+    .bg-green { background: #10b981; } .bg-yellow { background: #fbbf24; }
+    .bg-red { background: #ef4444; } .bg-blue { background: #3b82f6; } .bg-purple { background: #8b5cf6; }
+    .text-green { color: #10b981; } .text-red { color: #ef4444; } .text-orange { color: #f97316; } .text-gray { color: var(--text-muted); }
+    
+    .controls-wrapper { display: flex; align-items: center; gap: 10px; }
+    .btn-refresh { background: var(--text-accent); color: #111827; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+    .btn-refresh:hover { filter: brightness(1.1); }
+    .btn-theme { background: var(--bar-bg); color: var(--text-main); border: 1px solid var(--border-color); padding: 10px; border-radius: 6px; cursor: pointer; font-weight: bold; display: flex; align-items: center; justify-content: center; }
+
+    /* Quick Links Box & Button Styling */
+    .link-section {
+      margin-bottom: 15px;
+    }
+    .link-section-title {
+      font-size: 12px;
+      font-weight: bold;
+      color: var(--text-accent);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .link-btn-group {
+      display: flex;
+      gap: 10px;
+    }
+    .btn-link {
+      flex: 1;
+      text-align: center;
+      background: var(--bg-nested);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      padding: 10px 12px;
+      border-radius: 6px;
+      text-decoration: none;
+      font-weight: bold;
+      font-size: 13px;
+      transition: all 0.2s ease-in-out;
+    }
+    .btn-link:hover {
+      background: var(--text-accent);
+      color: #111827;
+      border-color: var(--text-accent);
+      transform: translateY(-1px);
+    }
+
+    /* Container for the combined chart below the table */
+    .chart-container {
+      background: var(--bg-nested);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 15px 15px;
+      margin-top: 20px;
+      height: 600px; 
+      width: 100%;   
+      box-sizing: border-box;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <h1>FURYANS Control Centre</h1>
+      <div class="sync-time">Last Sync: <b id="lastSync" style="color: var(--text-accent);">-</b></div>
+    </div>
+    <div class="controls-wrapper">
+      <!-- Live UTC Clock -->
+      <span id="utc-clock" style="
+        font-family: monospace; 
+        font-size: 14px; 
+        font-weight: bold; 
+        background: var(--bg-nested); 
+        padding: 6px 12px; 
+        border-radius: 6px; 
+        border: 1px solid var(--border-color);
+        color: var(--text-accent);
+        margin-right: 10px;
+      ">UTC: --:--:--</span>
+      
+      <span id="statusMsg">Loading data...</span>
+      <button class="btn-theme" id="themeToggleBtn" onclick="toggleTheme()" title="Toggle Theme">🌙</button>
+      <button class="btn-refresh" onclick="refresh()">Sync API</button>
+    </div>
+  </div>
+
+  <div class="container">
+    
+    <div class="nav-bar">
+  <button id="nav-overview" class="nav-btn active" onclick="switchTab('overview')">Overview</button>
+  <button id="nav-roster" class="nav-btn" onclick="switchTab('roster')">Employee Roster</button>
+  <button id="nav-history" class="nav-btn" onclick="switchTab('history')">Company History</button>
+  <button id="nav-halloween" class="nav-btn" onclick="switchTab('halloween')">🎃 Halloween</button>
+</div>
+
+<!-- Combined Halloween Page (Input + Dynamic Table + Grand Total) -->
+<div id="tab-halloween" class="card" style="display: none;">
+  <div class="card-title">Paste Halloween Data</div>
+  <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+    Paste your exchange text here (e.g., <code>You exchanged your 177 treats and received 10x Bag of Candy Kisses...</code>):
+  </p>
+  <textarea id="halloweenPasteInput" rows="5" style="
+    width: 100%; 
+    background: var(--bg-nested); 
+    color: var(--text-main); 
+    border: 1px solid var(--border-color); 
+    border-radius: 8px; 
+    padding: 12px; 
+    font-family: monospace; 
+    box-sizing: border-box;
+    margin-bottom: 15px;
+  " placeholder="Paste exchange text here..."></textarea>
+  <div style="margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+    <div>
+      <button class="btn-refresh" onclick="submitHalloweenData()">Save Items</button>
+      <span id="halloweenStatus" style="margin-left: 10px; font-size: 13px;"></span>
+    </div>
+    <!-- Grand Total Summary Badge -->
+    <div style="background: var(--bg-nested); border: 1px solid var(--border-color); padding: 8px 16px; border-radius: 8px; display: flex; align-items: center; gap: 10px;">
+      <span style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; font-weight: bold;">Total Value:</span>
+      <span id="halloweenGrandTotalDisplay" class="text-green" style="font-size: 16px; font-weight: bold;">$0.00</span>
+    </div>
+  </div>
+
+  <div class="card-title" style="margin-bottom: 15px;">Halloween Items Summary Table</div>
+  <div style="overflow-x: auto;">
+    <table class="roster-table" id="halloweenDynamicTable">
+      <thead id="halloweenThead">
+        <tr><th>Loading...</th></tr>
+      </thead>
+      <tbody id="halloweenTbody">
+        <tr><td>Loading data...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+    <div id="tab-overview" class="grid">
+      <div class="card">
+        <div class="card-title">Profile & Affiliations</div>
+        <div class="data-row"><span>Name:</span> <b id="name">-</b></div>
+        <div class="data-row"><span>ID:</span> <b id="id">-</b></div>
+        <div class="data-row"><span>Status:</span> <b id="status">-</b></div>
+        <div class="data-row"><span>Company:</span> <b id="company">-</b></div>
+        <div class="data-row"><span>Company Rank:</span> <b id="companyPosition">-</b></div>
+        <div class="data-row"><span>Faction:</span> <b id="faction">-</b></div>
+        <div class="data-row"><span>Faction Rank:</span> <b id="factionPosition">-</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Vitals & Cooldowns</div>
+        <div class="bar-container"><div id="energyBar" class="bar-fill bg-green" style="width: 0%;"></div><div id="energyText" class="bar-text">0 / 0</div></div>
+        <div class="bar-container"><div id="nerveBar" class="bar-fill bg-red" style="width: 0%;"></div><div id="nerveText" class="bar-text">0 / 0</div></div>
+        <div class="bar-container"><div id="happyBar" class="bar-fill bg-yellow" style="width: 0%;"></div><div id="happyText" class="bar-text">0 / 0</div></div>
+        <div class="bar-container"><div id="lifeBar" class="bar-fill bg-blue" style="width: 0%;"></div><div id="lifeText" class="bar-text">0 / 0</div></div>
+        <div style="flex-grow: 1;"></div>
+        <div class="cooldown-grid">
+          <div class="cd-item"><span class="text-gray">Medical</span> <b id="cdMedical">Ready</b></div>
+          <div class="cd-item"><span class="text-gray">Drug</span> <b id="cdDrug">Ready</b></div>
+          <div class="cd-item"><span class="text-gray">Booster</span> <b id="cdBooster">Ready</b></div>
+        </div>
+      </div>
+
+      <!-- DEDICATED QUICK LINKS CARD -->
+      <div class="card">
+        <div class="card-title">Quick Links</div>
+        
+        <div class="link-section">
+          <div class="link-section-title">AA Main</div>
+          <div class="link-btn-group">
+            <a href="https://docs.google.com/spreadsheets/d/1CjP4-tsqIRz4cAVIJJTuGDe5XkGd8HKLvjC-mwAInWM/edit?gid=276645807#gid=276645807" target="_blank" class="btn-link">📊 Backend</a>
+            <a href="https://script.google.com/macros/s/AKfycbyi6bQY75e1Yb2lE-5R2ParXMbkvHwaSna42QcqzkTLJpGnTuOZHXHB1p5g88WhoxjIzg/exec" target="_blank" class="btn-link">🌐 Website</a>
+          </div>
+        </div>
+
+        <div class="link-section">
+          <div class="link-section-title">Player Hub</div>
+          <div class="link-btn-group">
+            <a href="https://docs.google.com/spreadsheets/d/1QlP9a5xQwU792o1ZQAX7-LizcCyyHn5gpoNIAIbQzGc/edit?gid=305617656#gid=305617656" target="_blank" class="btn-link">📊 Backend</a>
+            <a href="https://script.google.com/macros/s/AKfycbw9H9eA5kn5f1hs7GAAeSb6MqZ19cs3UIhQsWoSvwSve8-jdTj0BmuNKPUyWX4KxWHH3g/exec" target="_blank" class="btn-link">🌐 Website</a>
+          </div>
+        </div>
+
+        <div class="link-section" style="margin-bottom: 0;">
+          <div class="link-section-title">FURYANS Dashboard</div>
+          <div class="link-btn-group">
+            <a href="https://docs.google.com/spreadsheets/d/1uY52KzW2FCT8PigKBkodyddQfWqTcj8eDoyx0MKGWPs/edit?gid=793343621#gid=793343621" target="_blank" class="btn-link">📊 Backend</a>
+            <a href="https://script.google.com/macros/s/AKfycby6YxH_GpHHJ7YTEUTD56SKY0x3j3LEBSMMQjvTabhvpG9wSnsu1E6huhNGh52nmS8hcg/exec" target="_blank" class="btn-link">🌐 Website</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Faction Overview</div>
+        <div class="data-row"><span>Total Respect:</span> <b id="factRespect" class="text-green">-</b></div>
+        <div class="data-row"><span>Total Members:</span> <b id="factMembers">-</b></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Banking & Networth</div>
+        <div class="data-row"><span>Wallet Cash:</span> <b id="nwWallet">-</b></div>
+        <div class="data-row"><span>Property Vault:</span> <b id="nwVault">-</b></div>
+        <div class="data-row"><span>City Bank:</span> <b id="nwBank">-</b></div>
+        <div class="data-row"><span>Items:</span> <b id="nwItems">-</b></div>
+        <div class="data-row"><span>Properties (Market):</span> <b id="nwProps">-</b></div>
+        <div class="data-row"><span>Stock Market:</span> <b id="nwStock">-</b></div>
+        <div class="data-row" style="border-top: 1px solid var(--border-color); padding-top: 10px;">
+          <span><b>Total Networth:</b></span> <b id="netWorth" class="text-green">-</b>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column: span auto;">
+        <div class="card-title">Company Finance (Director Only)</div>
+        <div class="data-row"><span>Total Vault:</span> <b id="compFunds">-</b></div>
+        <div class="data-row" style="border-bottom: 2px solid var(--border-color); padding-bottom: 12px; margin-bottom: 5px;">
+           <span>Safe Vault (-7d costs):</span> <b id="compSafeFunds" class="text-green">-</b>
+        </div>
+        
+        <div class="data-row"><span>Daily Gross Revenue:</span> <b id="compIncome" class="text-green">-</b></div>
+        <div class="data-row"><span>Employee Wages:</span> <b id="compWages" class="text-red">-</b></div>
+        <div class="data-row"><span>Total Emp. Efficiency:</span> <span id="compTotalEff" class="text-green">-</span></div>
+        <div class="data-row" style="border-bottom: 1px solid var(--border-color); padding-bottom: 8px; margin-bottom: 5px;"><span>Advertising Cost:</span> <b id="compAdvert" class="text-orange">-</b></div>
+        <div class="data-row"><span><b>Net Profit:</b></span> <b id="compProfit">-</b></div>
+        
+       <div style="margin-top: 15px; font-size: 12px; color: var(--text-muted); display:flex; justify-content: space-between;">
+           <span>Eff: <b id="compEfficiency">0</b>% | Pop: <b id="compPopularity">0</b>% | Price: <b id="compPrice" class="text-green">$0</b></span>
+        </div>
+        <div class="bar-container" style="height: 24px; margin-top: 8px;">
+           <div id="stockBar" class="bar-fill bg-purple" style="width: 100%;"></div>
+           <div id="stockRemaining" class="bar-text" style="line-height: 24px; font-size: 12px;">
+             In Stock: 0 | Prod: 0 | Sold: 0
+           </div>
+        </div>
+      </div>
+    </div> 
+
+    <div id="tab-roster" class="card" style="display: none;">
+      <div class="card-title" style="margin-bottom: 20px;">Live Employee Snapshot</div>
+      <div style="overflow-x: auto;">
+        <table class="roster-table">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Position</th>
+              <th>Days</th>
+              <th>Daily Wage</th>
+              <th>Eff.</th>
+              <th>Addict.</th>
+              <th>Inact.</th> 
+              <th>Last Action</th>
+            </tr>
+          </thead>
+          <tbody id="rosterBody">
+            <tr><td colspan="8">Loading roster...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    
+    <div id="tab-history" class="card" style="display: none;">
+      <div class="card-title" style="margin-bottom: 20px;">Company History Log</div>
+      <div style="overflow-x: auto; max-height: 500px;">
+        <table class="roster-table" id="historyTable">
+          <thead id="historyThead">
+            </thead>
+          <tbody id="historyTbody">
+            <tr><td>Loading history...</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Combined Chart Placed Below the Table -->
+      <div class="chart-container" id="historyChartContainer">
+        <div id="combinedHistoryChart" style="width: 100%; height: 100%;"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let cachedHistoryData = null;
+    let todaysStock = null;
+    let yesterdaysStock = null;
+
+    // Calculates and displays everything dynamically in the unified bar container
+    function updateStockDifference() {
+      if (todaysStock === null || yesterdaysStock === null) return;
+      
+      const diff = todaysStock - yesterdaysStock;
+      
+      let diffText = "";
+      let diffClass = "text-gray";
+      
+      if (diff > 0) {
+        diffClass = "text-green";
+        diffText = `▲ +${diff.toLocaleString()}`;
+      } else if (diff < 0) {
+        diffClass = "text-red";
+        diffText = `▼ ${diff.toLocaleString()}`;
+      } else {
+        diffText = `• 0`;
+      }
+
+      const soldValue = (typeof todaysSold !== 'undefined') ? todaysSold : 0;
+
+      const stockContainer = document.getElementById("stockRemaining");
+      if (stockContainer) {
+        stockContainer.innerHTML = `
+          In Stock: <strong style="color: #ffffff;">${todaysStock.toLocaleString()}</strong><span class="${diffClass}" style="font-size: 11px; margin-left: 4px; margin-right: 8px;">${diffText}</span> 
+          <span style="color: rgba(255, 255, 255, 0.4); margin: 0 6px;">|</span> 
+          Sold: <strong style="color: #ffffff;">${soldValue.toLocaleString()}</strong>
+        `;
+      }
+    }
+
+    // Load Google Charts library
+    if (typeof google !== 'undefined' && google.charts) {
+      google.charts.load('current', {'packages':['corechart']});
+    }
+    const formatMoney = (num) => "$" + Number(num || 0).toLocaleString();
+    const formatTime = (sec) => {
+      if (!sec || sec <= 0) return "Ready";
+      const h = Math.floor(sec / 3600).toString().padStart(2, '0');
+      const m = Math.floor((sec % 3600) / 60).toString().padStart(2, '0');
+      const s = (sec % 60).toString().padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    };
+
+    let hasAutoSyncedToday = false;
+
+    function startUTClock() {
+      const clockEl = document.getElementById('utc-clock');
+      if (!clockEl) return;
+
+      function update() {
+        const now = new Date();
+        const h = now.getUTCHours();
+        const m = now.getUTCMinutes();
+        const s = now.getUTCSeconds();
+        
+        const displayH = String(h).padStart(2, '0');
+        const displayM = String(m).padStart(2, '0');
+        const displayS = String(s).padStart(2, '0');
+        clockEl.innerText = `UTC: ${displayH}:${displayM}:${displayS}`;
+
+        if (h === 18 && m === 15 && !hasAutoSyncedToday) {
+          hasAutoSyncedToday = true;
+          console.log("Post-archive automated refresh triggered...");
+          document.getElementById("statusMsg").innerText = "Auto-syncing archive...";
+          load(); 
+        }
+
+        if (h === 0 && m === 0) {
+          hasAutoSyncedToday = false;
+        }
+      }
+      
+      update();
+      setInterval(update, 1000);
+    }
+
+    function switchTab(tabId) {
+  document.getElementById('tab-overview').style.display = tabId === 'overview' ? 'grid' : 'none';
+  document.getElementById('tab-roster').style.display = tabId === 'roster' ? 'block' : 'none';
+  document.getElementById('tab-history').style.display = tabId === 'history' ? 'block' : 'none';
+  document.getElementById('tab-halloween').style.display = tabId === 'halloween' ? 'block' : 'none';
+  
+  document.getElementById('nav-overview').className = tabId === 'overview' ? 'nav-btn active' : 'nav-btn';
+  document.getElementById('nav-roster').className = tabId === 'roster' ? 'nav-btn active' : 'nav-btn';
+  document.getElementById('nav-history').className = tabId === 'history' ? 'nav-btn active' : 'nav-btn';
+  document.getElementById('nav-halloween').className = tabId === 'halloween' ? 'nav-btn active' : 'nav-btn';
+
+  if (tabId === 'history' && cachedHistoryData) {
+    drawCombinedChart(cachedHistoryData);
+  }
+
+  if (tabId === 'halloween') {
+    loadHalloweenTable();
+  }
+}
+
+function submitHalloweenData() {
+  const text = document.getElementById("halloweenPasteInput").value;
+  const statusEl = document.getElementById("halloweenStatus");
+  if (!text.trim()) {
+    statusEl.innerText = "Please paste data first.";
+    statusEl.className = "text-red";
+    return;
+  }
+
+  statusEl.innerText = "Saving & updating columns...";
+  statusEl.className = "text-gray";
+
+  google.script.run
+    .withSuccessHandler(function(res) {
+      statusEl.innerText = `Successfully processed ${res.count} items into a new column!`;
+      statusEl.className = "text-green";
+      document.getElementById("halloweenPasteInput").value = "";
+      loadHalloweenTable();
+    })
+    .withFailureHandler(function(err) {
+      statusEl.innerText = "Error: " + err.message;
+      statusEl.className = "text-red";
+    })
+    .saveHalloweenData(text);
+}
+
+function loadHalloweenTable() {
+  const thead = document.getElementById("halloweenThead");
+  const tbody = document.getElementById("halloweenTbody");
+  const grandTotalEl = document.getElementById("halloweenGrandTotalDisplay");
+  
+  thead.innerHTML = "<tr><th>Item</th><th>Value</th><th>Total</th><th>Amount</th></tr>";
+  tbody.innerHTML = "<tr><td colspan='4'>Loading data...</td></tr>";
+
+  google.script.run
+    .withSuccessHandler(function(result) {
+      const rows = result.rows || [];
+      const grandTotal = result.grandTotal || 0;
+
+      // Update total badge
+      if (grandTotalEl) {
+        grandTotalEl.innerText = "$" + Number(grandTotal).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      }
+
+      if (rows.length === 0) {
+        tbody.innerHTML = "<tr><td colspan='4'>No items submitted yet.</td></tr>";
+        return;
+      }
+
+      // Render clean combined rows
+      let bodyHtml = "";
+      rows.forEach(r => {
+        const valDisplay = r.value === 0 ? "-" : "$" + Number(r.value).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const totalDisplay = r.total === 0 ? "-" : "$" + Number(r.total).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const amtDisplay = r.amount === 0 ? "0" : Number(r.amount).toLocaleString();
+
+        bodyHtml += `
+          <tr>
+            <td><b>${r.item}</b></td>
+            <td>${valDisplay}</td>
+            <td class="text-green"><b>${totalDisplay}</b></td>
+            <td><b>${amtDisplay}</b></td>
+          </tr>
+        `;
+      });
+
+      tbody.innerHTML = bodyHtml;
+    })
+    .withFailureHandler(function(err) {
+      tbody.innerHTML = `<tr><td class="text-red" colspan="4">Error: ${err.message}</td></tr>`;
+    })
+    .getHalloweenData();
+}
+
+    function initTheme() {
+      const saved = localStorage.getItem('tornOS_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', saved);
+      document.getElementById('themeToggleBtn').innerText = saved === 'dark' ? '☀️' : '🌙';
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      const newTheme = isDark ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', newTheme);
+      localStorage.setItem('tornOS_theme', newTheme);
+      document.getElementById('themeToggleBtn').innerText = isDark ? '☀️' : '🌙';
+    }
+
+    function render(data) {
+      document.getElementById("lastSync").innerText = data.lastSync || "Never";
+      document.getElementById("name").innerText = data.name || "-";
+      document.getElementById("id").innerText = data.id || "-";
+      document.getElementById("status").innerText = data.status || "-";
+      
+      document.getElementById("company").innerText = data.company || "-";
+      document.getElementById("companyPosition").innerText = data.companyPosition || "-";
+      document.getElementById("faction").innerText = data.faction || "-";
+      document.getElementById("factionPosition").innerText = data.factionPosition || "-";
+      
+      document.getElementById("factRespect").innerText = data.factRespect.toLocaleString();
+      document.getElementById("factMembers").innerText = data.factMembers + " / " + data.factCapacity;
+
+      const setBar = (type, current, max) => {
+        document.getElementById(type + "Bar").style.width = Math.min(max > 0 ? (current/max)*100 : 0, 100) + "%";
+        document.getElementById(type + "Text").innerText = current + " / " + max;
+      };
+      setBar("energy", data.energy, data.energyMax);
+      setBar("nerve", data.nerve, data.nerveMax);
+      setBar("happy", data.happy, data.happyMax);
+      setBar("life", data.life, data.lifeMax);
+
+      const updateCD = (id, sec) => {
+        const el = document.getElementById(id);
+        el.innerText = formatTime(sec);
+        el.className = sec > 0 ? "text-red" : "text-green";
+      };
+      updateCD("cdMedical", data.cdMedical);
+      updateCD("cdDrug", data.cdDrug);
+      updateCD("cdBooster", data.cdBooster);
+
+      document.getElementById("nwWallet").innerText = formatMoney(data.nwWallet);
+      document.getElementById("nwVault").innerText = formatMoney(data.nwVault);
+      document.getElementById("nwBank").innerText = formatMoney(data.nwBank);
+      document.getElementById("nwItems").innerText = formatMoney(data.nwItems);
+      document.getElementById("nwProps").innerText = formatMoney(data.nwProps);
+      document.getElementById("nwStock").innerText = formatMoney(data.nwStock);
+      document.getElementById("netWorth").innerText = formatMoney(data.netWorth);
+
+      document.getElementById("compFunds").innerText = formatMoney(data.compFunds);
+      const safeEl = document.getElementById("compSafeFunds");
+      safeEl.innerText = formatMoney(data.compSafeFunds);
+      safeEl.className = data.compSafeFunds < 0 ? "text-red" : "text-green";
+
+      document.getElementById("compIncome").innerText = formatMoney(data.compIncome);
+      document.getElementById("compWages").innerText = formatMoney(data.compWages);
+      document.getElementById("compAdvert").innerText = formatMoney(data.compAdvert);
+      
+      const profitEl = document.getElementById("compProfit");
+      profitEl.innerText = formatMoney(data.compProfit);
+      profitEl.className = data.compProfit < 0 ? "text-red" : "text-green";
+
+      document.getElementById("compEfficiency").innerText = data.compEfficiency; 
+      document.getElementById("compPopularity").innerText = data.compPopularity; 
+      document.getElementById("compPrice").innerText = formatMoney(data.compItemPrice);
+
+      todaysStock = data.compStockRemaining;
+      todaysProduction = data.compStockProduced || 0;
+      todaysSold = data.compStockSold || 0;
+      
+      updateStockDifference();
+      document.getElementById("stockBar").style.width = "100%";
+
+      const tbody = document.getElementById("rosterBody");
+      const compTotalEffEl = document.getElementById("compTotalEff");
+
+      if (!data.roster || data.roster.length === 0) {
+        tbody.innerHTML = "<tr><td colspan='8'>No employees found or not Director.</td></tr>";
+        if (compTotalEffEl) compTotalEffEl.innerText = "0";
+      } else {
+        tbody.innerHTML = "";
+        
+        let sumWage = 0;
+        let sumEff = 0;
+        let sumAddict = 0;
+        let sumInact = 0;
+        const totalEmployees = data.roster.length; 
+
+        data.roster.forEach(emp => {
+          const isInactive = emp.lastAction.toLowerCase().includes("day") || emp.lastAction.toLowerCase().includes("offline");
+          const isAddicted = Math.abs(emp.addiction) > 0;
+          const isInactPenalized = emp.inact < 0; 
+          
+          sumWage += (emp.wage || 0);
+          sumEff += (emp.eff || 0);
+          sumAddict += (emp.addiction || 0);
+          sumInact += (emp.inact || 0);
+          
+          const tr = document.createElement("tr");
+          if (isInactive) tr.className = "flag-inactive";
+          
+          tr.innerHTML = `
+            <td><b>${emp.name}</b> <span class="text-gray">[${emp.id}]</span></td>
+            <td>${emp.position}</td>
+            <td>${emp.days}</td>
+            <td>${formatMoney(emp.wage)}</td>
+            <td><b class="${emp.eff < 100 ? 'text-red' : 'text-green'}">${emp.eff}</b></td>
+            <td class="${isAddicted ? 'flag-addiction' : 'text-gray'}">${isAddicted ? '-' + Math.abs(emp.addiction) : '0'}</td>
+            <td class="${isInactPenalized ? 'text-red' : 'text-gray'}">${isInactPenalized ? emp.inact : '0'}</td>
+            <td class="${isInactive ? 'text-red' : 'text-gray'}"><b>${emp.lastAction}</b></td>
+          `;
+          tbody.appendChild(tr);
+        });
+
+        const penaltyAddiction = Math.abs(sumAddict);
+        const penaltyInactivity = Math.abs(sumInact);
+        const netEfficiency = sumEff - penaltyAddiction - penaltyInactivity;
+
+        const totalTr = document.createElement("tr");
+        totalTr.style.borderBottom = "2px solid var(--border-color)"; 
+        totalTr.style.background = "var(--bg-nested)";
+        totalTr.innerHTML = `
+          <td colspan="3" style="text-align: right; font-weight: bold;">TOTALS (${totalEmployees}):</td>
+          <td><b>${formatMoney(sumWage)}</b></td>
+          <td>
+            <div style="display: flex; flex-direction: column; line-height: 1.2;">
+              <b class="text-green">${netEfficiency} <span style="font-size: 10px; font-weight: normal; color: var(--text-muted);">net</span></b>
+              <span style="font-size: 10px; color: var(--text-muted); font-weight: normal;">raw: ${sumEff}</span>
+            </div>
+          </td>
+          <td><b class="${sumAddict !== 0 ? 'text-orange' : 'text-gray'}">${sumAddict !== 0 ? '-' + penaltyAddiction : '0'}</b></td>
+          <td><b class="${sumInact !== 0 ? 'text-red' : 'text-gray'}">${sumInact !== 0 ? '-' + penaltyInactivity : '0'}</b></td>
+          <td></td>
+        `;
+        tbody.prepend(totalTr);
+
+        if (compTotalEffEl) {
+            compTotalEffEl.innerHTML = `
+              <span style="font-size: 11px; font-weight: normal;" class="text-gray">
+                ${sumEff} <span style="color: var(--text-muted);">raw</span> 
+                - ${penaltyAddiction} <span class="text-orange">add</span> 
+                - ${penaltyInactivity} <span class="text-red">inact</span> = 
+              </span>
+              <b class="text-green" style="font-size: 14px;">${netEfficiency}</b>
+            `;
+        }
+      }
+
+      document.getElementById("statusMsg").innerText = "Data loaded.";
+    }
+
+    function showError(err) {
+      document.getElementById("statusMsg").innerText = "Error: " + err.message;
+      document.getElementById("statusMsg").style.color = "#ef4444";
+    }
+
+    function loadCompanyHistory() {
+      document.getElementById('historyTbody').innerHTML = "<tr><td colspan='6'>Fetching history data...</td></tr>";
+
+      google.script.run
+        .withSuccessHandler(function(response) {
+          if (!response || response.error) {
+            const errMsg = response ? response.error : "Unknown backend error";
+            document.getElementById('historyTbody').innerHTML = `<tr><td colspan='6' class="text-red">Error: ${errMsg}</td></tr>`;
+            return;
+          }
+          
+          const dataRows = response.data.slice(1); 
+          
+          if (dataRows.length === 0) {
+            document.getElementById('historyTbody').innerHTML = "<tr><td colspan='6'>No daily rows found in the sheet.</td></tr>";
+            return;
+          }
+
+          const INCOME_COL = 5;    
+          const PROFIT_COL = 8;    
+          const DATE_COL = 17;     
+
+          const monthlyData = {};
+          let validRowsCount = 0;
+          
+          dataRows.forEach((row, index) => {
+            const dateVal = row[DATE_COL];
+            if (!dateVal) return; 
+            
+            let date;
+            const strVal = String(dateVal).trim();
+            const ukDateMatch = strVal.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+            
+            if (ukDateMatch) {
+              const day = parseInt(ukDateMatch[1], 10);
+              const month = parseInt(ukDateMatch[2], 10) - 1;
+              let year = parseInt(ukDateMatch[3], 10);
+              if (year < 100) year += 2000;
+              date = new Date(year, month, day);
+            } else {
+              date = new Date(strVal);
+            }
+
+            if (isNaN(date.getTime())) {
+              console.warn("Skipping row " + (index + 2) + " because the date is invalid: ", dateVal);
+              return; 
+            }
+            
+            validRowsCount++; 
+            const monthYear = date.toLocaleString('default', { month: 'long', year: 'numeric' });
+            
+            if (!monthlyData[monthYear]) {
+              monthlyData[monthYear] = {
+                month: monthYear,
+                totalIncome: 0,
+                totalProfit: 0,
+                days: 0, 
+                dateObj: new Date(date.getFullYear(), date.getMonth(), 1) 
+              };
+            }
+            
+            const parseVal = (val) => Number(String(val).replace(/[^0-9.-]+/g,"")) || 0;
+            
+            monthlyData[monthYear].totalIncome += parseVal(row[INCOME_COL]);
+            monthlyData[monthYear].totalProfit += parseVal(row[PROFIT_COL]);
+            monthlyData[monthYear].days += 1; 
+          });
+
+          if (validRowsCount === 0) {
+             document.getElementById('historyTbody').innerHTML = "<tr><td colspan='6' class='text-red'>Data found, but the dates in Column 18 are invalid or missing. Check your sheet.</td></tr>";
+             return;
+          }
+
+          const chronologicalArray = Object.values(monthlyData).sort((a, b) => a.dateObj - b.dateObj);
+          const summaryArray = [...chronologicalArray].reverse();
+
+          const headers = ["Month", "Total Income", "Total Profit", "Days", "Avg Daily Income", "Avg Daily Profit"];
+          let headHtml = "<tr>";
+          headers.forEach(header => {
+            headHtml += `<th>${header}</th>`;
+          });
+          headHtml += "</tr>";
+          document.getElementById('historyThead').innerHTML = headHtml;
+
+          const formatNum = (num) => {
+            const val = Math.abs(num);
+            const formatted = "$" + val.toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0});
+            return num < 0 ? "-" + formatted : formatted;
+          };
+
+          const monthColors = ['#4fc3f7', '#10b981', '#fbbf24', '#ec4899', '#8b5cf6', '#06b6d4'];
+
+          let bodyHtml = "";
+          let grandTotalIncome = 0;
+          let grandTotalProfit = 0;
+          let grandTotalDays = 0;
+
+          summaryArray.forEach((data, index) => {
+            grandTotalIncome += data.totalIncome;
+            grandTotalProfit += data.totalProfit;
+            grandTotalDays += data.days;
+
+            const avgIncome = data.totalIncome / data.days;
+            const avgProfit = data.totalProfit / data.days;
+            
+            const chosenColor = monthColors[index % monthColors.length];
+            
+            bodyHtml += `<tr>
+              <td><b style="color: ${chosenColor};">${data.month}</b></td>
+              <td><span class="text-gray">${formatNum(data.totalIncome)}</span></td>
+              <td><span class="${data.totalProfit < 0 ? 'text-red' : 'text-green'}">${formatNum(data.totalProfit)}</span></td>
+              <td>${data.days}</td>
+              <td><span class="text-gray">${formatNum(avgIncome)}</span></td>
+              <td><span class="${avgProfit < 0 ? 'text-red' : 'text-green'}">${formatNum(avgProfit)}</span></td>
+            </tr>`;
+          });
+          
+          const grandAvgIncome = grandTotalDays > 0 ? grandTotalIncome / grandTotalDays : 0;
+          const grandAvgProfit = grandTotalDays > 0 ? grandTotalProfit / grandTotalDays : 0;
+
+          const totalsRow = `
+            <tr style="border-bottom: 2px solid var(--border-color); background: var(--bg-nested);">
+              <td style="text-align: right; font-weight: bold;">ALL TIME TOTALS:</td>
+              <td><b>${formatNum(grandTotalIncome)}</b></td>
+              <td><b class="${grandTotalProfit < 0 ? 'text-red' : 'text-green'}">${formatNum(grandTotalProfit)}</b></td>
+              <td><b>${grandTotalDays}</b></td>
+              <td><b>${formatNum(grandAvgIncome)}</b></td>
+              <td><b class="${grandAvgProfit < 0 ? 'text-red' : 'text-green'}">${formatNum(grandAvgProfit)}</b></td>
+            </tr>
+          `;
+
+          document.getElementById('historyTbody').innerHTML = totalsRow + bodyHtml;
+
+          cachedHistoryData = chronologicalArray;
+
+          const validHistoryRows = [];
+          
+          dataRows.forEach(row => {
+            if (!row) return;
+            const dateVal = row[DATE_COL]; 
+            if (!dateVal) return;
+            
+            let date;
+            const strVal = String(dateVal).trim();
+            const ukDateMatch = strVal.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+            
+            if (ukDateMatch) {
+              const day = parseInt(ukDateMatch[1], 10);
+              const month = parseInt(ukDateMatch[2], 10) - 1;
+              let year = parseInt(ukDateMatch[3], 10);
+              if (year < 100) year += 2000;
+              date = new Date(year, month, day);
+            } else {
+              date = new Date(strVal);
+            }
+            
+            if (!isNaN(date.getTime()) && row[13] !== undefined && row[13] !== "") {
+              validHistoryRows.push({ row: row, date: date });
+            }
+          });
+
+          if (validHistoryRows.length >= 2) {
+            validHistoryRows.sort((a, b) => a.date - b.date);
+            const todayRow = validHistoryRows[validHistoryRows.length - 1].row;
+            const yesterdayRow = validHistoryRows[validHistoryRows.length - 2].row;
+            
+            const parseVal = (val) => {
+              if (typeof val === 'number') return val;
+              const cleaned = String(val || "").replace(/[^0-9.\-]/g, "");
+              return parseFloat(cleaned) || 0;
+            };
+            
+            todaysStock = parseVal(todayRow[13]);
+            yesterdaysStock = parseVal(yesterdayRow[13]); 
+            
+            updateStockDifference();
+          } else if (validHistoryRows.length === 1) {
+            const parseVal = (val) => {
+              if (typeof val === 'number') return val;
+              const cleaned = String(val || "").replace(/[^0-9.\-]/g, "");
+              return parseFloat(cleaned) || 0;
+            };
+            yesterdaysStock = parseVal(validHistoryRows[0].row[13]);
+            updateStockDifference();
+          } else {
+            console.warn("No valid history rows with stock data found in Column N.");
+          }
+
+          const isHistoryVisible = document.getElementById('tab-history').style.display !== 'none';
+          if (isHistoryVisible && typeof google !== 'undefined' && google.visualization) {
+            google.charts.setOnLoadCallback(() => drawCombinedChart(chronologicalArray));
+          }
+          
+        })
+        .withFailureHandler(function(error) {
+          document.getElementById('historyTbody').innerHTML = `<tr><td colspan='6' class="text-red">Script Crash: ${error.message}</td></tr>`;
+        })
+        .getCompanyHistoryData();
+    }
+
+    function drawCombinedChart(chartDataArray) {
+      const dataTable = new google.visualization.DataTable();
+      dataTable.addColumn('string', 'Month');
+      dataTable.addColumn('number', 'Total Income');
+      dataTable.addColumn('number', 'Total Profit');
+
+      chartDataArray.forEach(data => {
+        dataTable.addRow([data.month, data.totalIncome, data.totalProfit]);
+      });
+
+      const options = {
+        title: 'Monthly Total Income & Net Profits',
+        titleTextStyle: { color: '#f3f4f6', fontSize: 16, bold: true },
+        backgroundColor: 'transparent',
+        chartArea: { left: '12%', width: '80%', height: '75%', top: 50, bottom: 80 },
+        legend: { position: 'bottom', textStyle: { color: '#9ca3af', fontSize: 12 } },
+        hAxis: { 
+          title: 'Month',
+          titleTextStyle: { color: '#9ca3af', fontSize: 12 },
+          textStyle: { color: '#9ca3af', fontSize: 11 } 
+        },
+        vAxis: { 
+          title: 'Totals ($)', 
+          titleTextStyle: { color: '#9ca3af', fontSize: 12 },
+          textStyle: { color: '#9ca3af' }, 
+          gridlines: { color: '#374151' },
+          format: '$#,###'
+        },
+        seriesType: 'line',
+        series: {
+          0: { color: '#10b981', curveType: 'function', pointSize: 6 },
+          1: { color: '#3b82f6', curveType: 'function', pointSize: 6 }
+        }
+      };
+
+      const chart = new google.visualization.ComboChart(document.getElementById('combinedHistoryChart'));
+      chart.draw(dataTable, options);
+    }
+
+    function load() {
+      document.getElementById("statusMsg").innerText = "Fetching local data...";
+      google.script.run.withSuccessHandler(render).withFailureHandler(showError).getDashboardData();
+      loadCompanyHistory();
+    }
+
+    function refresh() {
+      document.getElementById("statusMsg").innerText = "Syncing API...";
+      google.script.run.withSuccessHandler(function () {
+        load();
+      }).withFailureHandler(showError).updateAllTornData();
+    }
+
+    window.onload = function() { initTheme(); load(); startUTClock(); };
+  </script>
+</body>
+</html>

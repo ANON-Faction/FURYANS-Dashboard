@@ -1,0 +1,6 @@
+{
+  "name": "FURYANS Control Centre",
+  "description": "Torn City player, company director, faction, financial history, and Halloween exchange dashboard with ready-to-deploy Google Apps Script export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
