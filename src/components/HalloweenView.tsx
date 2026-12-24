@@ -30,7 +30,7 @@ export function HalloweenView({ data, onSaveExchange }: HalloweenViewProps) {
       const count = await onSaveExchange(pasteInput.trim());
       setPasteInput('');
       setFeedback({
-        text: `Saved ${count} item ${count === 1 ? 'type' : 'types'} to your Google Sheet.`,
+        text: `Saved ${count} item ${count === 1 ? 'type' : 'types'}.`,
         isError: false,
       });
     } catch (err) {
@@ -59,7 +59,7 @@ export function HalloweenView({ data, onSaveExchange }: HalloweenViewProps) {
             Halloween Exchange Tracker
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            {data.rows.length} unique items · {totalItemsCount.toLocaleString()} total units recorded in sheet
+            {data.rows.length} unique items · {totalItemsCount.toLocaleString()} total units recorded
           </p>
         </div>
         <div className="text-right">
@@ -73,8 +73,7 @@ export function HalloweenView({ data, onSaveExchange }: HalloweenViewProps) {
       {/* Paste Exchange Input */}
       <div className="space-y-3">
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Paste your Torn treat exchange message to append a new Amount column in your{' '}
-          <span className="font-mono text-xs text-slate-900 dark:text-slate-200">Halloween</span> sheet tab:
+          Paste your Torn treat exchange message to record a new batch:
         </p>
         <textarea
           rows={4}
@@ -135,7 +134,7 @@ export function HalloweenView({ data, onSaveExchange }: HalloweenViewProps) {
             {data.rows.length === 0 ? (
               <tr>
                 <td colSpan={4} className="py-10 px-3 text-center text-sm text-slate-500 dark:text-slate-400">
-                  No Halloween exchange items found in your Google Sheet yet.
+                  No Halloween exchange items recorded yet.
                 </td>
               </tr>
             ) : (

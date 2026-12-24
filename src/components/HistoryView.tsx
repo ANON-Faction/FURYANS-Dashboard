@@ -97,8 +97,7 @@ export function HistoryView({ rows, error, theme }: HistoryViewProps) {
           </div>
         ) : rows.length === 0 ? (
           <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
-            No daily rows found in your <span className="font-mono">Company History</span> tab yet.
-            Rows are appended automatically during the 18:10 UTC daily sync.
+            No daily history rows recorded yet. Snapshots are added automatically at 18:10 UTC.
           </div>
         ) : (
           <div className="overflow-x-auto max-h-[420px]">

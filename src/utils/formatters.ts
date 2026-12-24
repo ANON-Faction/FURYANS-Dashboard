@@ -38,6 +38,7 @@ export function parseFlexibleDate(raw: string): Date | null {
   const str = String(raw || '').trim();
   if (!str) return null;
 
+  // ISO: YYYY-MM-DD (with optional time)
   const isoMatch = str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (isoMatch) {
     const year = parseInt(isoMatch[1], 10);
@@ -47,12 +48,22 @@ export function parseFlexibleDate(raw: string): Date | null {
     return isNaN(d.getTime()) ? null : d;
   }
 
-  const ukMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
-  if (ukMatch) {
-    const day = parseInt(ukMatch[1], 10);
-    const month = parseInt(ukMatch[2], 10) - 1;
-    let year = parseInt(ukMatch[3], 10);
+  // Slash or dash date: DD/MM/YYYY or MM/DD/YYYY (with optional time)
+  const slashMatch = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/);
+  if (slashMatch) {
+    const a = parseInt(slashMatch[1], 10);
+    const b = parseInt(slashMatch[2], 10);
+    let year = parseInt(slashMatch[3], 10);
     if (year < 100) year += 2000;
+
+    // Detect US vs UK format automatically when unambiguous; default to UK (DD/MM/YYYY)
+    let day = a;
+    let month = b - 1;
+    if (b > 12 && a <= 12) {
+      day = b;
+      month = a - 1;
+    }
+
     const d = new Date(year, month, day);
     return isNaN(d.getTime()) ? null : d;
   }
@@ -108,53 +119,74 @@ export function aggregateMonthlyHistory(rows: DailyHistoryRow[]): MonthlySummary
     }));
 }
 
-export function getStockDeltaFromHistory(
-  rows: DailyHistoryRow[],
-  fallbackTodayStock: number
-): { today: number; previous: number | null; diff: number | null } {
-  const valid = rows
-    .map((r) => ({ row: r, date: parseFlexibleDate(r.date) }))
-    .filter((entry): entry is { row: DailyHistoryRow; date: Date } => entry.date !== null)
-    .sort((a, b) => a.date.getTime() - b.date.getTime());
-
-  if (valid.length >= 2) {
-    const latest = valid[valid.length - 1].row.stockRemaining;
-    const prev = valid[valid.length - 2].row.stockRemaining;
-    return { today: latest, previous: prev, diff: latest - prev };
-  }
-
-  if (valid.length === 1) {
-    const prev = valid[0].row.stockRemaining;
-    return { today: fallbackTodayStock, previous: prev, diff: fallbackTodayStock - prev };
-  }
-
-  return { today: fallbackTodayStock, previous: null, diff: null };
+function isSameCalendarDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
 
 /**
- * Matches the exact regex from FURYANS Code.gs saveHalloweenData():
- * handles both "10x Item" and "9 x Item" formats.
+ * Reliably computes today's stock and difference vs the previous day's Company History row.
+ * Handles both UK (DD/MM/YYYY) and US (MM/DD/YYYY) dates, live stock before the 18:10 UTC archive,
+ * and falls back to row order if date strings are unparseable.
  */
-export function parseHalloweenExchangeText(rawInput: string): Record<string, number> {
-  const regex = /(\d+)\s*x\s+([^,\n.]+)/g;
-  const parsed: Record<string, number> = {};
-  let match: RegExpExecArray | null;
+export function getStockDeltaFromHistory(
+  rows: DailyHistoryRow[],
+  liveTodayStock: number
+): { today: number; previous: number | null; diff: number | null } {
+  const withStock = rows.filter(
+    (r) => typeof r.stockRemaining === 'number' && !Number.isNaN(r.stockRemaining) && r.stockRemaining > 0
+  );
 
-  while ((match = regex.exec(rawInput)) !== null) {
-    const qty = parseInt(match[1], 10);
-    const cleanedName = match[2]
-      .trim()
-      .replace(/\s+and\s+\d+\s*x.*$/i, '')
-      .trim();
-    if (cleanedName && qty > 0) {
-      parsed[cleanedName] = (parsed[cleanedName] || 0) + qty;
-    }
+  if (withStock.length === 0) {
+    return { today: liveTodayStock, previous: null, diff: null };
   }
 
-  return parsed;
+  const parsedDated = withStock
+    .map((row) => ({ row, date: parseFlexibleDate(row.date) }))
+    .filter((entry): entry is { row: DailyHistoryRow; date: Date } => entry.date !== null)
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+
+  // Fallback to sheet row order if dates couldn't be parsed
+  const ordered = parsedDated.length > 0 ? parsedDated : withStock.map((row) => ({ row, date: null as Date | null }));
+
+  const latest = ordered[ordered.length - 1];
+  const now = new Date();
+  const latestIsToday = latest.date ? isSameCalendarDay(latest.date, now) : false;
+
+  // If today's row is already archived (or we only care about comparing last 2 snapshots when live matches latest)
+  if (ordered.length >= 2) {
+    const prev = ordered[ordered.length - 2];
+    if (latestIsToday || liveTodayStock === 0 || liveTodayStock === latest.row.stockRemaining) {
+      const todayVal = liveTodayStock > 0 ? liveTodayStock : latest.row.stockRemaining;
+      const prevVal = prev.row.stockRemaining;
+      return {
+        today: todayVal,
+        previous: prevVal,
+        diff: todayVal - prevVal,
+      };
+    }
+    // Live stock has changed since the last archived day — compare live against latest archived day
+    return {
+      today: liveTodayStock,
+      previous: latest.row.stockRemaining,
+      diff: liveTodayStock - latest.row.stockRemaining,
+    };
+  }
+
+  // Only 1 history row exists — compare live stock against that single baseline row
+  const baseline = latest.row.stockRemaining;
+  const todayVal = liveTodayStock > 0 ? liveTodayStock : baseline;
+  return {
+    today: todayVal,
+    previous: baseline,
+    diff: todayVal - baseline,
+  };
 }
 
-export function downloadTextFile(filename: string, content: string, mime = 'text/html;charset=utf-8'): void {
+export function downloadTextFile(filename: string, content: string, mime = 'text/csv;charset=utf-8'): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

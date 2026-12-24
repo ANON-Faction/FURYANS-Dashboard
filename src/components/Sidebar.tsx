@@ -4,7 +4,6 @@ import {
   LineChart,
   LogOut,
   Moon,
-  Settings,
   Sun,
   Users,
   X,
@@ -27,7 +26,6 @@ const NAV_ITEMS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = 
   { id: 'roster', label: 'Employee Roster', icon: Users },
   { id: 'history', label: 'Company History', icon: LineChart },
   { id: 'halloween', label: 'Halloween', icon: Ghost },
-  { id: 'export', label: 'Connection', icon: Settings },
 ];
 
 export function Sidebar({

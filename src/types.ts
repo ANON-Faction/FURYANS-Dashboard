@@ -1,4 +1,4 @@
-export type TabId = 'overview' | 'roster' | 'history' | 'halloween' | 'export';
+export type TabId = 'overview' | 'roster' | 'history' | 'halloween';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -102,6 +102,5 @@ export interface HalloweenPayload {
 
 export interface QuickLinkGroup {
   title: string;
-  backendUrl: string;
   websiteUrl: string;
 }

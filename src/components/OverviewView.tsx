@@ -45,11 +45,6 @@ export function OverviewView({
     { label: 'Booster', seconds: liveCooldowns.booster },
   ];
 
-  const stockRatio =
-    data.compStockProduced + data.compStockSold > 0
-      ? Math.min(100, Math.round((data.compStockRemaining / (data.compStockRemaining + data.compStockSold)) * 100))
-      : 100;
-
   return (
     <div className="space-y-6">
       {/* Top 4-metric KPI strip */}
@@ -224,11 +219,7 @@ export function OverviewView({
                 Price: <b className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(data.compItemPrice)}</b>
               </span>
             </div>
-            <div className="relative h-7 w-full rounded-md bg-slate-200 dark:bg-slate-800 overflow-hidden">
-              <div
-                className="h-full bg-violet-600 transition-all duration-300"
-                style={{ width: `${Math.max(stockRatio, 100)}%` }}
-              />
+            <div className="relative h-7 w-full rounded-md bg-violet-600 overflow-hidden">
               <div className="absolute inset-0 flex items-center justify-center px-2 text-xs font-mono tabular-nums font-semibold text-white whitespace-nowrap overflow-hidden text-ellipsis">
                 <span>
                   In Stock: <strong>{stockDelta.today.toLocaleString()}</strong>
@@ -401,41 +392,30 @@ export function OverviewView({
 
       {/* Quick Links strip */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
-        <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex items-center justify-between pb-3 mb-4 border-b border-slate-200 dark:border-slate-800">
           <h2 className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">
             Quick Links
           </h2>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Linked spreadsheets &amp; web apps
-          </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {QUICK_LINK_GROUPS.map((group) => (
-            <div key={group.title} className="space-y-2.5">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            <div
+              key={group.title}
+              className="flex items-center justify-between gap-4 p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800"
+            >
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 {group.title}
-              </div>
-              <div className="flex items-center gap-2">
-                <a
-                  href={group.backendUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-sky-500 dark:hover:border-sky-500 hover:text-sky-600 dark:hover:text-sky-400 transition-colors whitespace-nowrap"
-                >
-                  <span>Sheet Backend</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-                <a
-                  href={group.websiteUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 hover:border-sky-500 dark:hover:border-sky-500 hover:text-sky-600 dark:hover:text-sky-400 transition-colors whitespace-nowrap"
-                >
-                  <span>Website</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
+              </span>
+              <a
+                href={group.websiteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-sky-500 dark:hover:border-sky-500 hover:text-sky-600 dark:hover:text-sky-400 transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>Open Website</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
             </div>
           ))}
         </div>

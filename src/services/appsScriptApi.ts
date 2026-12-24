@@ -72,9 +72,7 @@ async function callAppsScript(
       redirect: 'follow',
     });
   } catch {
-    throw new Error(
-      'Network or CORS error reaching Google Apps Script. Confirm the Web App URL ends with /exec and Who has access is set to "Anyone".'
-    );
+    throw new Error('Unable to reach the server. Please try again.');
   }
 
   const text = await response.text();
@@ -83,18 +81,11 @@ async function callAppsScript(
   try {
     parsed = JSON.parse(text) as ApiEnvelope;
   } catch {
-    if (text.includes('accounts.google.com') || text.includes('Sign in')) {
-      throw new Error(
-        'Google redirected to Sign-In instead of returning JSON. In Apps Script, open Deploy → Manage deployments → Edit, set "Who has access" to "Anyone", and redeploy a New version.'
-      );
-    }
-    throw new Error(
-      'The endpoint returned HTML instead of JSON. Confirm you pasted the updated Code.gs and deployed a New version.'
-    );
+    throw new Error('Authentication service unavailable. Please check deployment access.');
   }
 
   if (!parsed.ok) {
-    throw new Error(parsed.error || 'Apps Script request failed.');
+    throw new Error(parsed.error || 'Request failed.');
   }
 
   return parsed;
