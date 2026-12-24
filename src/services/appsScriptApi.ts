@@ -7,10 +7,20 @@ import type {
 interface ApiEnvelope {
   ok?: boolean;
   error?: string;
+  token?: string;
+  expiresIn?: number;
+  unauthorized?: boolean;
   dashboard?: DashboardData;
   history?: { data?: string[][]; error?: string };
   halloween?: HalloweenPayload;
   result?: { success?: boolean; count?: number };
+}
+
+export class UnauthorizedError extends Error {
+  constructor(message = 'Session expired. Please sign in again.') {
+    super(message);
+    this.name = 'UnauthorizedError';
+  }
 }
 
 function parseSheetNumber(value: unknown): number {
@@ -22,7 +32,7 @@ function parseSheetNumber(value: unknown): number {
 
 /**
  * Converts the 2D display array from Code.gs getCompanyHistoryData()
- * into typed DailyHistoryRow objects using the exact column positions:
+ * into typed DailyHistoryRow objects using column positions:
  * 5: Daily Income, 6: Daily Wages, 7: Daily Advert, 8: Daily Profit,
  * 9: Popularity, 10: Efficiency, 11: Stock Sold, 12: Stock Produced,
  * 13: Stock Remaining, 17: Timestamp/Date.
@@ -57,7 +67,7 @@ async function callAppsScript(
 ): Promise<ApiEnvelope> {
   const trimmedUrl = apiUrl.trim();
   if (!trimmedUrl) {
-    throw new Error('Apps Script Web App URL is required.');
+    throw new Error('Authentication service unavailable.');
   }
 
   let response: Response;
@@ -85,25 +95,50 @@ async function callAppsScript(
   }
 
   if (!parsed.ok) {
+    if (parsed.unauthorized) {
+      throw new UnauthorizedError(parsed.error || 'Session expired. Please sign in again.');
+    }
     throw new Error(parsed.error || 'Request failed.');
   }
 
   return parsed;
 }
 
-export async function fetchAllData(
+export async function loginWithPassword(
   apiUrl: string,
   password: string
+): Promise<{ token: string; expiresIn: number }> {
+  const res = await callAppsScript(apiUrl, { action: 'login', pw: password });
+  if (!res.token) {
+    throw new Error('Server did not issue a session token.');
+  }
+  return {
+    token: res.token,
+    expiresIn: res.expiresIn ?? 1800,
+  };
+}
+
+export async function logoutSession(apiUrl: string, token: string): Promise<void> {
+  try {
+    await callAppsScript(apiUrl, { action: 'logout', token });
+  } catch {
+    // Always clear local session even if server logout fails
+  }
+}
+
+export async function fetchAllData(
+  apiUrl: string,
+  token: string
 ): Promise<{
   dashboard: DashboardData;
   historyRows: DailyHistoryRow[];
   historyError: string | null;
   halloween: HalloweenPayload;
 }> {
-  const res = await callAppsScript(apiUrl, { action: 'all', pw: password });
+  const res = await callAppsScript(apiUrl, { action: 'all', token });
 
   if (!res.dashboard) {
-    throw new Error('Apps Script did not return dashboard data.');
+    throw new Error('Dashboard data unavailable.');
   }
 
   return {
@@ -116,13 +151,13 @@ export async function fetchAllData(
 
 export async function syncTornAndFetch(
   apiUrl: string,
-  password: string
+  token: string
 ): Promise<{
   dashboard: DashboardData;
   historyRows: DailyHistoryRow[];
   historyError: string | null;
 }> {
-  const res = await callAppsScript(apiUrl, { action: 'sync', pw: password });
+  const res = await callAppsScript(apiUrl, { action: 'sync', token });
 
   if (!res.dashboard) {
     throw new Error('Sync completed but no dashboard data was returned.');
@@ -137,12 +172,12 @@ export async function syncTornAndFetch(
 
 export async function saveHalloweenExchange(
   apiUrl: string,
-  password: string,
+  token: string,
   rawInput: string
 ): Promise<{ count: number; halloween: HalloweenPayload }> {
   const res = await callAppsScript(apiUrl, {
     action: 'saveHalloween',
-    pw: password,
+    token,
     rawInput,
   });
 

@@ -8,7 +8,10 @@ import { RosterView } from './components/RosterView';
 import { Sidebar } from './components/Sidebar';
 import { DEFAULT_APPS_SCRIPT_URL } from './data/defaultData';
 import {
+  UnauthorizedError,
   fetchAllData,
+  loginWithPassword,
+  logoutSession,
   saveHalloweenExchange,
   syncTornAndFetch,
 } from './services/appsScriptApi';
@@ -21,7 +24,7 @@ import type {
 } from './types';
 
 const STORAGE_THEME_KEY = 'tornOS_theme';
-const SESSION_PW_KEY = 'furyans_session_pw';
+const SESSION_TOKEN_KEY = 'furyans_session_token';
 const IDLE_LOCK_MS = 30 * 60 * 1000; // Auto-lock after 30 minutes of inactivity
 
 const API_URL =
@@ -43,9 +46,9 @@ function getInitialTheme(): ThemeMode {
   }
 }
 
-function getSavedSessionPassword(): string {
+function getSavedSessionToken(): string {
   try {
-    return sessionStorage.getItem(SESSION_PW_KEY) || '';
+    return sessionStorage.getItem(SESSION_TOKEN_KEY) || '';
   } catch {
     return '';
   }
@@ -56,7 +59,7 @@ export default function App() {
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [sessionPassword, setSessionPassword] = useState<string>(getSavedSessionPassword);
+  const [sessionToken, setSessionToken] = useState<string>(getSavedSessionToken);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -98,24 +101,33 @@ export default function App() {
     }
   }, [theme]);
 
-  const handleSignOut = useCallback(() => {
-    setSessionPassword('');
+  const clearLocalSession = useCallback((message?: string) => {
+    setSessionToken('');
     setDashboardData(null);
     setHistoryRows([]);
     setHistoryError(null);
     setHalloweenData({ rows: [], grandTotal: 0 });
     setStatusMessage(null);
     setStatusIsError(false);
+    if (message) setAuthError(message);
     try {
-      sessionStorage.removeItem(SESSION_PW_KEY);
+      sessionStorage.removeItem(SESSION_TOKEN_KEY);
     } catch {
       // ignore
     }
   }, []);
 
+  const handleSignOut = useCallback(() => {
+    const activeToken = sessionToken;
+    clearLocalSession();
+    if (activeToken) {
+      void logoutSession(API_URL, activeToken);
+    }
+  }, [sessionToken, clearLocalSession]);
+
   // Auto-lock session after 30 minutes of inactivity
   useEffect(() => {
-    if (!sessionPassword || !dashboardData) return;
+    if (!sessionToken || !dashboardData) return;
 
     const resetIdleTimer = () => {
       if (idleTimerRef.current !== null) {
@@ -136,7 +148,7 @@ export default function App() {
       }
       events.forEach((ev) => window.removeEventListener(ev, resetIdleTimer));
     };
-  }, [sessionPassword, dashboardData, handleSignOut]);
+  }, [sessionToken, dashboardData, handleSignOut]);
 
   const applyDashboardData = useCallback((d: DashboardData) => {
     setDashboardData(d);
@@ -148,8 +160,8 @@ export default function App() {
   }, []);
 
   const loadData = useCallback(
-    async (pw: string) => {
-      const result = await fetchAllData(API_URL, pw);
+    async (token: string) => {
+      const result = await fetchAllData(API_URL, token);
       applyDashboardData(result.dashboard);
       setHistoryRows(result.historyRows);
       setHistoryError(result.historyError);
@@ -158,23 +170,19 @@ export default function App() {
     [applyDashboardData]
   );
 
-  // Restore session on reload if password is still in sessionStorage
+  // Restore session on reload if an unexpired opaque token exists
   useEffect(() => {
-    if (!sessionPassword || dashboardData) return;
+    if (!sessionToken || dashboardData) return;
     let cancelled = false;
     setAuthLoading(true);
     setAuthError(null);
 
-    loadData(sessionPassword)
+    loadData(sessionToken)
       .catch((err) => {
         if (cancelled) return;
-        setSessionPassword('');
-        try {
-          sessionStorage.removeItem(SESSION_PW_KEY);
-        } catch {
-          // ignore
-        }
-        setAuthError(err instanceof Error ? err.message : 'Unable to reconnect.');
+        clearLocalSession(
+          err instanceof Error ? err.message : 'Session expired. Please sign in again.'
+        );
       })
       .finally(() => {
         if (!cancelled) setAuthLoading(false);
@@ -183,7 +191,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [sessionPassword, dashboardData, loadData]);
+  }, [sessionToken, dashboardData, loadData, clearLocalSession]);
 
   // Live UTC clock, cooldown ticker, and 18:15 UTC post-archive auto-refresh
   useEffect(() => {
@@ -202,10 +210,12 @@ export default function App() {
         booster: Math.max(0, prev.booster - 1),
       }));
 
-      if (h === 18 && m === 15 && !hasAutoSyncedTodayRef.current && sessionPassword && dashboardData) {
+      if (h === 18 && m === 15 && !hasAutoSyncedTodayRef.current && sessionToken && dashboardData) {
         hasAutoSyncedTodayRef.current = true;
-        loadData(sessionPassword).catch(() => {
-          // silent background retry skipped on error
+        loadData(sessionToken).catch((err) => {
+          if (err instanceof UnauthorizedError) {
+            clearLocalSession(err.message);
+          }
         });
       }
       if (h === 0 && m === 0) {
@@ -216,7 +226,7 @@ export default function App() {
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [sessionPassword, dashboardData, loadData]);
+  }, [sessionToken, dashboardData, loadData, clearLocalSession]);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
@@ -227,10 +237,11 @@ export default function App() {
     setAuthError(null);
 
     try {
-      await loadData(password);
-      setSessionPassword(password);
+      const { token } = await loginWithPassword(API_URL, password);
+      await loadData(token);
+      setSessionToken(token);
       try {
-        sessionStorage.setItem(SESSION_PW_KEY, password);
+        sessionStorage.setItem(SESSION_TOKEN_KEY, token);
       } catch {
         // ignore storage errors
       }
@@ -242,19 +253,23 @@ export default function App() {
   };
 
   const handleSyncApi = async () => {
-    if (!sessionPassword || syncing) return;
+    if (!sessionToken || syncing) return;
     setSyncing(true);
     setStatusIsError(false);
     setStatusMessage('Syncing...');
 
     try {
-      const result = await syncTornAndFetch(API_URL, sessionPassword);
+      const result = await syncTornAndFetch(API_URL, sessionToken);
       applyDashboardData(result.dashboard);
       setHistoryRows(result.historyRows);
       setHistoryError(result.historyError);
       setStatusMessage('Synced');
       window.setTimeout(() => setStatusMessage(null), 3000);
     } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        clearLocalSession(err.message);
+        return;
+      }
       setStatusIsError(true);
       setStatusMessage(err instanceof Error ? err.message : 'Sync failed.');
     } finally {
@@ -263,13 +278,20 @@ export default function App() {
   };
 
   const handleSaveHalloween = async (rawInput: string): Promise<number> => {
-    const res = await saveHalloweenExchange(API_URL, sessionPassword, rawInput);
-    setHalloweenData(res.halloween);
-    return res.count;
+    try {
+      const res = await saveHalloweenExchange(API_URL, sessionToken, rawInput);
+      setHalloweenData(res.halloween);
+      return res.count;
+    } catch (err) {
+      if (err instanceof UnauthorizedError) {
+        clearLocalSession(err.message);
+      }
+      throw err;
+    }
   };
 
-  if (!sessionPassword || !dashboardData) {
-    if (sessionPassword && authLoading) {
+  if (!sessionToken || !dashboardData) {
+    if (sessionToken && authLoading) {
       return (
         <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
           <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
