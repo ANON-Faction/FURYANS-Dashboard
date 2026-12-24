@@ -110,12 +110,10 @@ export function OverviewView({
             {stockDelta.today.toLocaleString()}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
-            <span>Sold {data.compStockSold.toLocaleString()}</span>
             {stockDelta.diff !== null && (
               <>
-                <span aria-hidden="true">·</span>
                 <span
-                  className={`font-mono tabular-nums font-medium ${
+                  className={`font-mono tabular-nums font-semibold ${
                     stockDelta.diff > 0
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : stockDelta.diff < 0
@@ -124,12 +122,15 @@ export function OverviewView({
                   }`}
                 >
                   {stockDelta.diff > 0
-                    ? `+${stockDelta.diff.toLocaleString()}`
-                    : stockDelta.diff.toLocaleString()}{' '}
-                  vs prev
+                    ? `▲ +${stockDelta.diff.toLocaleString()}`
+                    : stockDelta.diff < 0
+                      ? `▼ ${stockDelta.diff.toLocaleString()}`
+                      : '• 0'}
                 </span>
+                <span aria-hidden="true">·</span>
               </>
             )}
+            <span>Sold {data.compStockSold.toLocaleString()}</span>
           </div>
         </div>
       </div>
@@ -216,33 +217,44 @@ export function OverviewView({
           <div className="mt-auto pt-4 border-t border-slate-100 dark:border-slate-800/80">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
               <span>
-                Efficiency <b className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{data.compEfficiency}%</b>
-              </span>
-              <span>
-                Popularity <b className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{data.compPopularity}%</b>
-              </span>
-              <span>
-                Item price <b className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(data.compItemPrice)}</b>
+                Eff: <b className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{data.compEfficiency}%</b>
+                {' | '}
+                Pop: <b className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{data.compPopularity}%</b>
+                {' | '}
+                Price: <b className="font-mono tabular-nums text-emerald-600 dark:text-emerald-400">{formatMoney(data.compItemPrice)}</b>
               </span>
             </div>
-            <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="relative h-7 w-full rounded-md bg-slate-200 dark:bg-slate-800 overflow-hidden">
               <div
-                className="h-full rounded-full bg-violet-500 transition-all duration-300"
-                style={{ width: `${stockRatio}%` }}
+                className="h-full bg-violet-600 transition-all duration-300"
+                style={{ width: `${Math.max(stockRatio, 100)}%` }}
               />
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              <span>
-                In Stock <b className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{stockDelta.today.toLocaleString()}</b>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Produced <b className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{data.compStockProduced.toLocaleString()}</b>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Sold <b className="font-mono tabular-nums text-slate-900 dark:text-slate-100">{data.compStockSold.toLocaleString()}</b>
-              </span>
+              <div className="absolute inset-0 flex items-center justify-center px-2 text-xs font-mono tabular-nums font-semibold text-white whitespace-nowrap overflow-hidden text-ellipsis">
+                <span>
+                  In Stock: <strong>{stockDelta.today.toLocaleString()}</strong>
+                </span>
+                {stockDelta.diff !== null && (
+                  <span
+                    className={`ml-1.5 ${
+                      stockDelta.diff > 0
+                        ? 'text-emerald-300'
+                        : stockDelta.diff < 0
+                          ? 'text-rose-300'
+                          : 'text-slate-200'
+                    }`}
+                  >
+                    {stockDelta.diff > 0
+                      ? `▲ +${stockDelta.diff.toLocaleString()}`
+                      : stockDelta.diff < 0
+                        ? `▼ ${stockDelta.diff.toLocaleString()}`
+                        : '• 0'}
+                  </span>
+                )}
+                <span className="mx-2 text-white/50">|</span>
+                <span>
+                  Sold: <strong>{data.compStockSold.toLocaleString()}</strong>
+                </span>
+              </div>
             </div>
           </div>
         </section>

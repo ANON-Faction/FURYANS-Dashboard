@@ -8,6 +8,7 @@ export function generateLoginHtml(): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FURYANS Control Centre</title>
+  <link rel="icon" type="image/gif" href="https://i.postimg.cc/J0cZcfxH/compressed-500k-200x275-(1).gif">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -240,6 +241,7 @@ export function generateDashboardHtml(): string {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>FURYANS Control Centre</title>
+  <link rel="icon" type="image/gif" href="https://i.postimg.cc/J0cZcfxH/compressed-500k-200x275-(1).gif">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -707,10 +709,9 @@ export function generateDashboardHtml(): string {
                 <span>Popularity <b class="mono" style="color:var(--text)" id="compPopularity">0%</b></span>
                 <span>Item price <b class="mono c-green" id="compPrice">$0</b></span>
               </div>
-              <div class="bar-track" style="margin-top:8px;">
-                <div class="bar-fill bg-violet" id="stockBar" style="width:100%;"></div>
+              <div class="bar-track" style="margin-top:8px;height:26px;border-radius:6px;position:relative;background:#7c3aed;">
+                <div id="stockRemaining" class="mono" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;color:#ffffff;">In Stock: 0 | Sold: 0</div>
               </div>
-              <div id="stockRemaining" style="font-size:12px;color:var(--muted);margin-top:6px;">In Stock: 0 · Sold: 0</div>
             </div>
 
             <div class="card">
@@ -969,12 +970,12 @@ export function generateDashboardHtml(): string {
       var diffHtml = '';
       if (yesterdaysStock !== null) {
         var diff = todaysStock - yesterdaysStock;
-        if (diff > 0) diffHtml = ' · <span class="c-green">+' + diff.toLocaleString() + ' vs prev</span>';
-        else if (diff < 0) diffHtml = ' · <span class="c-red">' + diff.toLocaleString() + ' vs prev</span>';
-        else diffHtml = ' · 0 vs prev';
+        if (diff > 0) diffHtml = ' <span style="color:#6ee7b7;margin-left:4px;">▲ +' + diff.toLocaleString() + '</span>';
+        else if (diff < 0) diffHtml = ' <span style="color:#fda4af;margin-left:4px;">▼ ' + diff.toLocaleString() + '</span>';
+        else diffHtml = ' <span style="color:#e2e8f0;margin-left:4px;">• 0</span>';
       }
-      document.getElementById('kpiStockDelta').innerHTML = 'Sold today: ' + todaysSold.toLocaleString() + diffHtml;
-      document.getElementById('stockRemaining').innerHTML = 'In Stock: <b>' + todaysStock.toLocaleString() + '</b>' + diffHtml + ' · Sold: <b>' + todaysSold.toLocaleString() + '</b>';
+      document.getElementById('kpiStockDelta').innerHTML = 'Sold: ' + todaysSold.toLocaleString();
+      document.getElementById('stockRemaining').innerHTML = 'In Stock: <b>' + todaysStock.toLocaleString() + '</b>' + diffHtml + '<span style="opacity:0.5;margin:0 8px;">|</span>Sold: <b>' + todaysSold.toLocaleString() + '</b>';
     }
 
     function render(data) {
