@@ -1,10 +1,10 @@
 import {
-  Code2,
   Ghost,
   LayoutDashboard,
   LineChart,
-  Lock,
+  LogOut,
   Moon,
+  Settings,
   Sun,
   Users,
   X,
@@ -17,7 +17,7 @@ interface SidebarProps {
   onSelectTab: (tab: TabId) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
-  onOpenLoginPreview: () => void;
+  onSignOut: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -27,7 +27,7 @@ const NAV_ITEMS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = 
   { id: 'roster', label: 'Employee Roster', icon: Users },
   { id: 'history', label: 'Company History', icon: LineChart },
   { id: 'halloween', label: 'Halloween', icon: Ghost },
-  { id: 'export', label: 'Apps Script Export', icon: Code2 },
+  { id: 'export', label: 'Connection', icon: Settings },
 ];
 
 export function Sidebar({
@@ -35,7 +35,7 @@ export function Sidebar({
   onSelectTab,
   theme,
   onToggleTheme,
-  onOpenLoginPreview,
+  onSignOut,
   mobileOpen,
   onCloseMobile,
 }: SidebarProps) {
@@ -101,24 +101,24 @@ export function Sidebar({
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-2">
           <button
             type="button"
-            onClick={() => {
-              onCloseMobile();
-              onOpenLoginPreview();
-            }}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Lock className="w-3.5 h-3.5" />
-            <span>Preview Login Gate</span>
-          </button>
-
-          <button
-            type="button"
             onClick={onToggleTheme}
             className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
           >
             {theme === 'dark' ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
             <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onCloseMobile();
+              onSignOut();
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-500/40 transition-colors whitespace-nowrap shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign out</span>
           </button>
         </div>
       </aside>

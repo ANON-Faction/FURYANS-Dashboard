@@ -65,7 +65,7 @@ export interface DashboardData {
 }
 
 export interface DailyHistoryRow {
-  date: string; // YYYY-MM-DD or DD/MM/YYYY
+  date: string;
   income: number;
   wages: number;
   advert: number;
@@ -91,8 +91,13 @@ export interface MonthlySummary {
 export interface HalloweenItemRow {
   item: string;
   value: number;
+  total: number;
   amount: number;
-  batches: number[];
+}
+
+export interface HalloweenPayload {
+  rows: HalloweenItemRow[];
+  grandTotal: number;
 }
 
 export interface QuickLinkGroup {

@@ -1,69 +1,61 @@
-import { Menu, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Loader2, Menu, RefreshCw } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExportView } from './components/ExportView';
 import { HalloweenView } from './components/HalloweenView';
 import { HistoryView } from './components/HistoryView';
-import { LoginPreviewModal } from './components/LoginPreviewModal';
+import { LoginScreen } from './components/LoginScreen';
 import { OverviewView } from './components/OverviewView';
 import { RosterView } from './components/RosterView';
 import { Sidebar } from './components/Sidebar';
+import { DEFAULT_APPS_SCRIPT_URL } from './data/defaultData';
 import {
-  PREVIEW_DASHBOARD_DATA,
-  PREVIEW_HALLOWEEN_ROWS,
-  PREVIEW_HISTORY_ROWS,
-} from './data/defaultData';
+  fetchAllData,
+  saveHalloweenExchange,
+  syncTornAndFetch,
+} from './services/appsScriptApi';
 import type {
   DailyHistoryRow,
   DashboardData,
-  HalloweenItemRow,
+  HalloweenPayload,
   TabId,
   ThemeMode,
 } from './types';
 
-const STORAGE_HISTORY_KEY = 'furyans_history_rows_v1';
-const STORAGE_HALLOWEEN_KEY = 'furyans_halloween_rows_v1';
 const STORAGE_THEME_KEY = 'tornOS_theme';
+const STORAGE_API_URL_KEY = 'furyans_apps_script_url';
+const SESSION_PW_KEY = 'furyans_session_pw';
 
 const TAB_TITLES: Record<TabId, string> = {
   overview: 'Overview',
   roster: 'Employee Roster',
   history: 'Company History',
   halloween: 'Halloween Tracker',
-  export: 'Apps Script Export',
+  export: 'Connection',
 };
-
-function loadSavedHistory(): DailyHistoryRow[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return PREVIEW_HISTORY_ROWS;
-}
-
-function loadSavedHalloween(): HalloweenItemRow[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_HALLOWEEN_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore storage errors
-  }
-  return PREVIEW_HALLOWEEN_ROWS;
-}
 
 function getInitialTheme(): ThemeMode {
   try {
-    const saved = localStorage.getItem(STORAGE_THEME_KEY);
-    return saved === 'light' ? 'light' : 'dark';
+    return localStorage.getItem(STORAGE_THEME_KEY) === 'light' ? 'light' : 'dark';
   } catch {
     return 'dark';
+  }
+}
+
+function getInitialApiUrl(): string {
+  try {
+    const saved = localStorage.getItem(STORAGE_API_URL_KEY);
+    if (saved && saved.trim()) return saved.trim();
+  } catch {
+    // ignore storage errors
+  }
+  return DEFAULT_APPS_SCRIPT_URL;
+}
+
+function getSavedSessionPassword(): string {
+  try {
+    return sessionStorage.getItem(SESSION_PW_KEY) || '';
+  } catch {
+    return '';
   }
 }
 
@@ -71,21 +63,31 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [loginPreviewOpen, setLoginPreviewOpen] = useState(false);
 
-  const [dashboardData, setDashboardData] = useState<DashboardData>(PREVIEW_DASHBOARD_DATA);
-  const [historyRows, setHistoryRows] = useState<DailyHistoryRow[]>(loadSavedHistory);
-  const [halloweenRows, setHalloweenRows] = useState<HalloweenItemRow[]>(loadSavedHalloween);
+  const [apiUrl, setApiUrl] = useState<string>(getInitialApiUrl);
+  const [sessionPassword, setSessionPassword] = useState<string>(getSavedSessionPassword);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
+  const [historyRows, setHistoryRows] = useState<DailyHistoryRow[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [halloweenData, setHalloweenData] = useState<HalloweenPayload>({
+    rows: [],
+    grandTotal: 0,
+  });
 
   const [liveCooldowns, setLiveCooldowns] = useState({
-    medical: PREVIEW_DASHBOARD_DATA.cdMedical,
-    drug: PREVIEW_DASHBOARD_DATA.cdDrug,
-    booster: PREVIEW_DASHBOARD_DATA.cdBooster,
+    medical: 0,
+    drug: 0,
+    booster: 0,
   });
 
   const [utcClock, setUtcClock] = useState('UTC --:--:--');
   const [syncing, setSyncing] = useState(false);
-  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusIsError, setStatusIsError] = useState(false);
+  const hasAutoSyncedTodayRef = useRef(false);
 
   // Sync theme with <html> class and data-theme
   useEffect(() => {
@@ -104,117 +106,203 @@ export default function App() {
     }
   }, [theme]);
 
-  // Persist history & Halloween rows locally
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(historyRows));
-    } catch {
-      // ignore storage errors
-    }
-  }, [historyRows]);
+  const applyDashboardData = useCallback((d: DashboardData) => {
+    setDashboardData(d);
+    setLiveCooldowns({
+      medical: d.cdMedical || 0,
+      drug: d.cdDrug || 0,
+      booster: d.cdBooster || 0,
+    });
+  }, []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_HALLOWEEN_KEY, JSON.stringify(halloweenRows));
-    } catch {
-      // ignore storage errors
-    }
-  }, [halloweenRows]);
+  const loadFromSheet = useCallback(
+    async (pw: string, url: string) => {
+      const result = await fetchAllData(url, pw);
+      applyDashboardData(result.dashboard);
+      setHistoryRows(result.historyRows);
+      setHistoryError(result.historyError);
+      setHalloweenData(result.halloween);
+    },
+    [applyDashboardData]
+  );
 
-  // Live UTC clock + cooldown ticker
+  // Restore session on reload if password is still in sessionStorage
+  useEffect(() => {
+    if (!sessionPassword || dashboardData) return;
+    let cancelled = false;
+    setAuthLoading(true);
+    setAuthError(null);
+
+    loadFromSheet(sessionPassword, apiUrl)
+      .catch((err) => {
+        if (cancelled) return;
+        setSessionPassword('');
+        try {
+          sessionStorage.removeItem(SESSION_PW_KEY);
+        } catch {
+          // ignore
+        }
+        setAuthError(err instanceof Error ? err.message : 'Unable to reconnect.');
+      })
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionPassword, dashboardData, apiUrl, loadFromSheet]);
+
+  // Live UTC clock, cooldown ticker, and 18:15 UTC post-archive auto-refresh
   useEffect(() => {
     const tick = () => {
       const now = new Date();
-      const h = String(now.getUTCHours()).padStart(2, '0');
-      const m = String(now.getUTCMinutes()).padStart(2, '0');
-      const s = String(now.getUTCSeconds()).padStart(2, '0');
-      setUtcClock(`UTC ${h}:${m}:${s}`);
+      const h = now.getUTCHours();
+      const m = now.getUTCMinutes();
+      const s = now.getUTCSeconds();
+      setUtcClock(
+        `UTC ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+      );
 
       setLiveCooldowns((prev) => ({
         medical: Math.max(0, prev.medical - 1),
         drug: Math.max(0, prev.drug - 1),
         booster: Math.max(0, prev.booster - 1),
       }));
+
+      if (h === 18 && m === 15 && !hasAutoSyncedTodayRef.current && sessionPassword && dashboardData) {
+        hasAutoSyncedTodayRef.current = true;
+        loadFromSheet(sessionPassword, apiUrl).catch(() => {
+          // silent background retry skipped on error
+        });
+      }
+      if (h === 0 && m === 0) {
+        hasAutoSyncedTodayRef.current = false;
+      }
     };
 
     tick();
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [sessionPassword, dashboardData, apiUrl, loadFromSheet]);
 
   const handleToggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const handleSyncPreview = () => {
-    setSyncing(true);
-    setSyncNotice(null);
-    window.setTimeout(() => {
-      const now = new Date();
-      const month = now.toLocaleString('en-US', { month: 'short' });
-      const day = String(now.getDate()).padStart(2, '0');
-      const time = now.toTimeString().slice(0, 8);
-      setDashboardData((prev) => ({
-        ...prev,
-        lastSync: `${month} ${day}, ${time}`,
-      }));
-      setSyncing(false);
-      setSyncNotice('Preview refreshed');
-      window.setTimeout(() => setSyncNotice(null), 2400);
-    }, 350);
+  const handleChangeApiUrl = (nextUrl: string) => {
+    setApiUrl(nextUrl);
+    try {
+      localStorage.setItem(STORAGE_API_URL_KEY, nextUrl);
+    } catch {
+      // ignore storage errors
+    }
   };
 
-  const handleAddDailyRow = (row: DailyHistoryRow) => {
-    setHistoryRows((prev) => [...prev, row]);
-    setDashboardData((prev) => ({
-      ...prev,
-      compIncome: row.income,
-      compWages: row.wages,
-      compAdvert: row.advert,
-      compProfit: row.profit,
-      compStockSold: row.stockSold,
-      compStockRemaining: row.stockRemaining,
-    }));
-  };
+  const handleLogin = async (password: string, url: string) => {
+    setAuthLoading(true);
+    setAuthError(null);
+    handleChangeApiUrl(url);
 
-  const handleSaveHalloween = (parsedItems: Record<string, number>) => {
-    setHalloweenRows((prev) => {
-      const next = [...prev];
-      for (const [name, qty] of Object.entries(parsedItems)) {
-        const idx = next.findIndex((r) => r.item.toLowerCase() === name.toLowerCase());
-        if (idx >= 0) {
-          const existing = next[idx];
-          next[idx] = {
-            ...existing,
-            amount: existing.amount + qty,
-            batches: [...existing.batches, qty],
-          };
-        } else {
-          next.push({
-            item: name,
-            value: 0,
-            amount: qty,
-            batches: [qty],
-          });
-        }
+    try {
+      await loadFromSheet(password, url);
+      setSessionPassword(password);
+      try {
+        sessionStorage.setItem(SESSION_PW_KEY, password);
+      } catch {
+        // ignore storage errors
       }
-      return next;
-    });
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
-  const handleUpdateHalloweenValue = (itemName: string, newValue: number) => {
-    setHalloweenRows((prev) =>
-      prev.map((r) => (r.item === itemName ? { ...r, value: newValue } : r))
+  const handleSignOut = () => {
+    setSessionPassword('');
+    setDashboardData(null);
+    setHistoryRows([]);
+    setHistoryError(null);
+    setHalloweenData({ rows: [], grandTotal: 0 });
+    setStatusMessage(null);
+    try {
+      sessionStorage.removeItem(SESSION_PW_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSyncApi = async () => {
+    if (!sessionPassword || syncing) return;
+    setSyncing(true);
+    setStatusIsError(false);
+    setStatusMessage('Syncing Torn API...');
+
+    try {
+      const result = await syncTornAndFetch(apiUrl, sessionPassword);
+      applyDashboardData(result.dashboard);
+      setHistoryRows(result.historyRows);
+      setHistoryError(result.historyError);
+      setStatusMessage('Synced live data');
+      window.setTimeout(() => setStatusMessage(null), 3000);
+    } catch (err) {
+      setStatusIsError(true);
+      setStatusMessage(err instanceof Error ? err.message : 'Sync failed.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleReloadFromSheet = async () => {
+    if (!sessionPassword || syncing) return;
+    setSyncing(true);
+    setStatusIsError(false);
+    setStatusMessage('Reloading sheet...');
+
+    try {
+      await loadFromSheet(sessionPassword, apiUrl);
+      setStatusMessage('Sheet reloaded');
+      window.setTimeout(() => setStatusMessage(null), 2500);
+    } catch (err) {
+      setStatusIsError(true);
+      setStatusMessage(err instanceof Error ? err.message : 'Reload failed.');
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleSaveHalloween = async (rawInput: string): Promise<number> => {
+    const res = await saveHalloweenExchange(apiUrl, sessionPassword, rawInput);
+    setHalloweenData(res.halloween);
+    return res.count;
+  };
+
+  // Show real login screen when not authenticated
+  if (!sessionPassword || !dashboardData) {
+    if (sessionPassword && authLoading) {
+      return (
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex items-center justify-center p-6">
+          <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+            <Loader2 className="w-4 h-4 animate-spin text-sky-500" />
+            <span>Loading live data from Google Sheets...</span>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <LoginScreen
+        apiUrl={apiUrl}
+        onChangeApiUrl={handleChangeApiUrl}
+        onLogin={handleLogin}
+        loading={authLoading}
+        error={authError}
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      />
     );
-  };
-
-  const handleDeleteHalloweenItem = (itemName: string) => {
-    setHalloweenRows((prev) => prev.filter((r) => r.item !== itemName));
-  };
-
-  const handleResetHalloween = () => {
-    setHalloweenRows(PREVIEW_HALLOWEEN_ROWS);
-  };
+  }
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -223,7 +311,7 @@ export default function App() {
         onSelectTab={setActiveTab}
         theme={theme}
         onToggleTheme={handleToggleTheme}
-        onOpenLoginPreview={() => setLoginPreviewOpen(true)}
+        onSignOut={handleSignOut}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
@@ -253,37 +341,34 @@ export default function App() {
             <span className="hidden md:inline text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
               {utcClock}
             </span>
-            <span className="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              {syncNotice ? syncNotice : `Last sync ${dashboardData.lastSync}`}
+            <span
+              className={`hidden sm:inline text-xs whitespace-nowrap ${
+                statusIsError
+                  ? 'text-rose-600 dark:text-rose-400 font-medium'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              {statusMessage || `Last sync ${dashboardData.lastSync}`}
             </span>
             <button
               type="button"
-              onClick={handleSyncPreview}
+              onClick={handleSyncApi}
               disabled={syncing}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-sky-600 hover:bg-sky-500 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-slate-950 transition-colors disabled:opacity-60 whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>{syncing ? 'Syncing...' : 'Sync Data'}</span>
+              <span>{syncing ? 'Syncing...' : 'Sync API'}</span>
             </button>
           </div>
         </header>
 
         {/* Main Workspace */}
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-4 sm:px-6 py-6">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-            <span>
-              Interactive design preview using sample Torn records · Use{' '}
-              <button
-                type="button"
-                onClick={() => setActiveTab('export')}
-                className="font-medium text-sky-600 dark:text-sky-400 hover:underline"
-              >
-                Apps Script Export
-              </button>{' '}
-              to deploy this exact design to your Google Sheet.
-            </span>
-            <span className="font-mono tabular-nums">Daily archive sync scheduled 18:10 UTC</span>
-          </div>
+          {statusIsError && statusMessage && (
+            <div className="mb-5 rounded-xl p-3 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-xs text-rose-700 dark:text-rose-300">
+              {statusMessage}
+            </div>
+          )}
 
           {activeTab === 'overview' && (
             <OverviewView
@@ -297,35 +382,25 @@ export default function App() {
           {activeTab === 'roster' && <RosterView roster={dashboardData.roster} />}
 
           {activeTab === 'history' && (
-            <HistoryView
-              rows={historyRows}
-              theme={theme}
-              onAddDailyRow={handleAddDailyRow}
-            />
+            <HistoryView rows={historyRows} error={historyError} theme={theme} />
           )}
 
           {activeTab === 'halloween' && (
             <HalloweenView
-              rows={halloweenRows}
+              data={halloweenData}
               onSaveExchange={handleSaveHalloween}
-              onUpdateItemValue={handleUpdateHalloweenValue}
-              onDeleteItem={handleDeleteHalloweenItem}
-              onResetAll={handleResetHalloween}
             />
           )}
 
           {activeTab === 'export' && (
-            <ExportView onOpenLoginPreview={() => setLoginPreviewOpen(true)} />
+            <ExportView
+              apiUrl={apiUrl}
+              onSaveApiUrl={handleChangeApiUrl}
+              onReloadFromSheet={handleReloadFromSheet}
+            />
           )}
         </main>
       </div>
-
-      <LoginPreviewModal
-        open={loginPreviewOpen}
-        theme={theme}
-        onToggleTheme={handleToggleTheme}
-        onClose={() => setLoginPreviewOpen(false)}
-      />
     </div>
   );
 }
