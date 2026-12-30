@@ -11,6 +11,7 @@ import {
 interface OverviewViewProps {
   data: DashboardData;
   historyRows: DailyHistoryRow[];
+  stockCapacity: number;
   liveCooldowns: {
     medical: number;
     drug: number;
@@ -22,10 +23,16 @@ interface OverviewViewProps {
 export function OverviewView({
   data,
   historyRows,
+  stockCapacity,
   liveCooldowns,
   onNavigate,
 }: OverviewViewProps) {
   const stockDelta = getStockDeltaFromHistory(historyRows, data.compStockRemaining);
+  const effectiveCapacity = stockCapacity > 0 ? stockCapacity : data.compStockCapacity ?? 0;
+  const capacityPct =
+    effectiveCapacity > 0 ? (stockDelta.today / effectiveCapacity) * 100 : null;
+  const capacitySpaceLeft =
+    effectiveCapacity > 0 ? effectiveCapacity - stockDelta.today : null;
 
   const sumEff = data.roster.reduce((acc, e) => acc + e.eff, 0);
   const penaltyAddiction = data.roster.reduce((acc, e) => acc + Math.abs(e.addiction), 0);
@@ -246,6 +253,44 @@ export function OverviewView({
                   Sold: <strong>{data.compStockSold.toLocaleString()}</strong>
                 </span>
               </div>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-3 text-xs">
+              {capacityPct !== null && capacitySpaceLeft !== null ? (
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                  <div className="w-20 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden shrink-0">
+                    <div
+                      className={`h-full rounded-full ${
+                        capacityPct > 100
+                          ? 'bg-rose-500'
+                          : capacityPct >= 90
+                            ? 'bg-amber-500'
+                            : capacityPct <= 20
+                              ? 'bg-rose-500'
+                              : 'bg-violet-600'
+                      }`}
+                      style={{ width: `${Math.min(100, Math.max(0, capacityPct))}%` }}
+                    />
+                  </div>
+                  <span className="text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                    {capacityPct.toFixed(1)}% of {effectiveCapacity.toLocaleString()}
+                    {' · '}
+                    {capacitySpaceLeft < 0
+                      ? `${Math.abs(capacitySpaceLeft).toLocaleString()} over`
+                      : `${capacitySpaceLeft.toLocaleString()} space left`}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-slate-500 dark:text-slate-400">
+                  Compare against 7-day history &amp; capacity
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('stock')}
+                className="text-xs font-medium text-sky-600 dark:text-sky-400 hover:underline whitespace-nowrap shrink-0"
+              >
+                View 7-day stock
+              </button>
             </div>
           </div>
         </section>

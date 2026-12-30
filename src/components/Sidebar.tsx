@@ -4,6 +4,7 @@ import {
   LineChart,
   LogOut,
   Moon,
+  Package,
   Sun,
   Users,
   X,
@@ -23,6 +24,7 @@ interface SidebarProps {
 
 const NAV_ITEMS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'stock', label: 'Stock', icon: Package },
   { id: 'roster', label: 'Employee Roster', icon: Users },
   { id: 'history', label: 'Company History', icon: LineChart },
   { id: 'halloween', label: 'Halloween', icon: Ghost },

@@ -202,3 +202,192 @@ export function isEmployeeInactive(lastAction: string): boolean {
   const lower = lastAction.toLowerCase();
   return lower.includes('day') || lower.includes('offline');
 }
+
+export interface StockComparisonRow {
+  date: string;
+  shortDate: string;
+  stockRemaining: number;
+  stockSold: number;
+  stockProduced: number;
+  netFlow: number;
+  diffVsPrevDay: number | null;
+  capacityPct: number | null;
+  isLive: boolean;
+}
+
+export interface StockComparisonSummary {
+  /** Chronological rows (oldest -> newest), including live reading when not yet archived */
+  chronologicalRows: StockComparisonRow[];
+  /** Previous up-to-7 daily rows preceding current entry (used for baseline averages) */
+  prev7Rows: StockComparisonRow[];
+  /** Most recent 7 daily rows plus live entry when unarchived (oldest -> newest) */
+  recentChartRows: StockComparisonRow[];
+  currentStock: number;
+  currentSold: number;
+  currentProduced: number;
+  prevDayStock: number | null;
+  diffVsPrevDay: number | null;
+  avg7dStock: number | null;
+  diffVs7dAvg: number | null;
+  oldest7dDate: string | null;
+  oldest7dStock: number | null;
+  net7dChange: number | null;
+  totalSold7d: number;
+  totalProduced7d: number;
+  avgSoldPerDay: number;
+  avgProducedPerDay: number;
+  daysOfStockLeft: number | null;
+  capacity: number;
+  capacityPct: number | null;
+  remainingSpace: number | null;
+  daysCompared: number;
+}
+
+function formatShortChartDate(raw: string, parsed: Date | null): string {
+  if (!parsed) return raw.slice(0, 10);
+  return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+}
+
+/**
+ * Builds daily stock rows and compares current stock against the previous 7 daily snapshots
+ * and optional total storage capacity. Works with existing Company History rows without
+ * requiring any backend changes.
+ */
+export function buildStockComparison(
+  rows: DailyHistoryRow[],
+  liveStock: number,
+  liveSold: number,
+  liveProduced: number,
+  capacity: number
+): StockComparisonSummary {
+  const safeLiveStock = Number.isFinite(liveStock) && liveStock > 0 ? liveStock : 0;
+  const safeLiveSold = Number.isFinite(liveSold) && liveSold >= 0 ? liveSold : 0;
+  const safeLiveProduced = Number.isFinite(liveProduced) && liveProduced >= 0 ? liveProduced : 0;
+  const safeCapacity = Number.isFinite(capacity) && capacity > 0 ? capacity : 0;
+
+  const relevant = rows.filter(
+    (r) =>
+      (typeof r.stockRemaining === 'number' && !Number.isNaN(r.stockRemaining) && r.stockRemaining > 0) ||
+      (typeof r.stockSold === 'number' && !Number.isNaN(r.stockSold) && r.stockSold > 0) ||
+      (typeof r.stockProduced === 'number' && !Number.isNaN(r.stockProduced) && r.stockProduced > 0)
+  );
+
+  const parsedDated = relevant
+    .map((row) => ({ row, date: parseFlexibleDate(row.date) }))
+    .filter((entry): entry is { row: DailyHistoryRow; date: Date } => entry.date !== null)
+    .sort((a, b) => a.date.getTime() - b.date.getTime());
+
+  const ordered: { row: DailyHistoryRow; date: Date | null; isLive: boolean }[] = (
+    parsedDated.length > 0
+      ? parsedDated
+      : relevant.map((row) => ({ row, date: null as Date | null }))
+  ).map((entry) => ({ ...entry, isLive: false }));
+
+  const now = new Date();
+  const latest = ordered.length > 0 ? ordered[ordered.length - 1] : null;
+  const latestIsToday = latest?.date ? isSameCalendarDay(latest.date, now) : false;
+
+  if (
+    safeLiveStock > 0 &&
+    (!latest || (!latestIsToday && safeLiveStock !== latest.row.stockRemaining))
+  ) {
+    ordered.push({
+      row: {
+        date: 'Today (Live)',
+        income: 0,
+        wages: 0,
+        advert: 0,
+        profit: 0,
+        efficiency: 0,
+        popularity: 0,
+        stockRemaining: safeLiveStock,
+        stockSold: safeLiveSold,
+        stockProduced: safeLiveProduced,
+      },
+      date: now,
+      isLive: true,
+    });
+  }
+
+  const chronologicalRows: StockComparisonRow[] = ordered.map((entry, idx) => {
+    const prev = idx > 0 ? ordered[idx - 1].row : null;
+    const stockRemaining = entry.row.stockRemaining || 0;
+    const stockSold = entry.row.stockSold || 0;
+    const stockProduced = entry.row.stockProduced || 0;
+    return {
+      date: entry.row.date,
+      shortDate: entry.isLive ? 'Live' : formatShortChartDate(entry.row.date, entry.date),
+      stockRemaining,
+      stockSold,
+      stockProduced,
+      netFlow: stockProduced - stockSold,
+      diffVsPrevDay: prev ? stockRemaining - prev.stockRemaining : null,
+      capacityPct: safeCapacity > 0 ? (stockRemaining / safeCapacity) * 100 : null,
+      isLive: entry.isLive,
+    };
+  });
+
+  const currentEntry =
+    chronologicalRows.length > 0 ? chronologicalRows[chronologicalRows.length - 1] : null;
+  const currentStock = safeLiveStock > 0 ? safeLiveStock : currentEntry?.stockRemaining ?? 0;
+  const currentSold = currentEntry ? currentEntry.stockSold : safeLiveSold;
+  const currentProduced = currentEntry ? currentEntry.stockProduced : safeLiveProduced;
+
+  const priorRows = chronologicalRows.length > 1 ? chronologicalRows.slice(0, -1) : [];
+  const prevDayEntry = priorRows.length > 0 ? priorRows[priorRows.length - 1] : null;
+  const prevDayStock = prevDayEntry ? prevDayEntry.stockRemaining : null;
+  const diffVsPrevDay = prevDayStock !== null ? currentStock - prevDayStock : null;
+
+  const prev7Rows = priorRows.slice(-7);
+  const daysCompared = prev7Rows.length;
+
+  const avg7dStock =
+    daysCompared > 0
+      ? prev7Rows.reduce((acc, r) => acc + r.stockRemaining, 0) / daysCompared
+      : null;
+  const diffVs7dAvg = avg7dStock !== null ? Math.round(currentStock - avg7dStock) : null;
+
+  const oldest7d = daysCompared > 0 ? prev7Rows[0] : null;
+  const oldest7dDate = oldest7d ? oldest7d.date : null;
+  const oldest7dStock = oldest7d ? oldest7d.stockRemaining : null;
+  const net7dChange = oldest7dStock !== null ? currentStock - oldest7dStock : null;
+
+  const totalSold7d = prev7Rows.reduce((acc, r) => acc + r.stockSold, 0);
+  const totalProduced7d = prev7Rows.reduce((acc, r) => acc + r.stockProduced, 0);
+  const avgSoldPerDay = daysCompared > 0 ? totalSold7d / daysCompared : currentSold;
+  const avgProducedPerDay = daysCompared > 0 ? totalProduced7d / daysCompared : currentProduced;
+  const daysOfStockLeft = avgSoldPerDay > 0 ? currentStock / avgSoldPerDay : null;
+
+  const recentChartRows =
+    currentEntry && currentEntry.isLive
+      ? [...prev7Rows, currentEntry]
+      : chronologicalRows.slice(-7);
+
+  const capacityPct = safeCapacity > 0 ? (currentStock / safeCapacity) * 100 : null;
+  const remainingSpace = safeCapacity > 0 ? safeCapacity - currentStock : null;
+
+  return {
+    chronologicalRows,
+    prev7Rows,
+    recentChartRows,
+    currentStock,
+    currentSold,
+    currentProduced,
+    prevDayStock,
+    diffVsPrevDay,
+    avg7dStock,
+    diffVs7dAvg,
+    oldest7dDate,
+    oldest7dStock,
+    net7dChange,
+    totalSold7d,
+    totalProduced7d,
+    avgSoldPerDay,
+    avgProducedPerDay,
+    daysOfStockLeft,
+    capacity: safeCapacity,
+    capacityPct,
+    remainingSpace,
+    daysCompared,
+  };
+}

@@ -6,6 +6,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { OverviewView } from './components/OverviewView';
 import { RosterView } from './components/RosterView';
 import { Sidebar } from './components/Sidebar';
+import { StockView } from './components/StockView';
 import { DEFAULT_APPS_SCRIPT_URL } from './data/defaultData';
 import {
   UnauthorizedError,
@@ -25,6 +26,7 @@ import type {
 
 const STORAGE_THEME_KEY = 'tornOS_theme';
 const SESSION_TOKEN_KEY = 'furyans_session_token';
+const STOCK_CAPACITY_KEY = 'furyans_stock_capacity_v1';
 const IDLE_LOCK_MS = 30 * 60 * 1000; // Auto-lock after 30 minutes of inactivity
 
 const API_URL =
@@ -33,6 +35,7 @@ const API_URL =
 
 const TAB_TITLES: Record<TabId, string> = {
   overview: 'Overview',
+  stock: 'Stock',
   roster: 'Employee Roster',
   history: 'Company History',
   halloween: 'Halloween Tracker',
@@ -54,10 +57,22 @@ function getSavedSessionToken(): string {
   }
 }
 
+function getSavedStockCapacity(): number {
+  try {
+    const raw = localStorage.getItem(STOCK_CAPACITY_KEY);
+    if (!raw) return 0;
+    const parsed = parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [stockCapacity, setStockCapacity] = useState<number>(getSavedStockCapacity);
 
   const [sessionToken, setSessionToken] = useState<string>(getSavedSessionToken);
   const [authLoading, setAuthLoading] = useState(false);
@@ -150,6 +165,20 @@ export default function App() {
     };
   }, [sessionToken, dashboardData, handleSignOut]);
 
+  const handleUpdateStockCapacity = useCallback((capacity: number) => {
+    const normalized = Number.isFinite(capacity) && capacity > 0 ? Math.round(capacity) : 0;
+    setStockCapacity(normalized);
+    try {
+      if (normalized > 0) {
+        localStorage.setItem(STOCK_CAPACITY_KEY, String(normalized));
+      } else {
+        localStorage.removeItem(STOCK_CAPACITY_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
   const applyDashboardData = useCallback((d: DashboardData) => {
     setDashboardData(d);
     setLiveCooldowns({
@@ -157,6 +186,17 @@ export default function App() {
       drug: d.cdDrug || 0,
       booster: d.cdBooster || 0,
     });
+    if (d.compStockCapacity && d.compStockCapacity > 0) {
+      setStockCapacity((prev) => {
+        if (prev > 0) return prev;
+        try {
+          localStorage.setItem(STOCK_CAPACITY_KEY, String(d.compStockCapacity));
+        } catch {
+          // ignore storage errors
+        }
+        return d.compStockCapacity ?? 0;
+      });
+    }
   }, []);
 
   const loadData = useCallback(
@@ -383,8 +423,19 @@ export default function App() {
             <OverviewView
               data={dashboardData}
               historyRows={historyRows}
+              stockCapacity={stockCapacity}
               liveCooldowns={liveCooldowns}
               onNavigate={setActiveTab}
+            />
+          )}
+
+          {activeTab === 'stock' && (
+            <StockView
+              data={dashboardData}
+              historyRows={historyRows}
+              stockCapacity={stockCapacity}
+              onUpdateCapacity={handleUpdateStockCapacity}
+              theme={theme}
             />
           )}
 

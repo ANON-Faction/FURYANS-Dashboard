@@ -1,4 +1,4 @@
-export type TabId = 'overview' | 'roster' | 'history' | 'halloween';
+export type TabId = 'overview' | 'stock' | 'roster' | 'history' | 'halloween';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -47,6 +47,7 @@ export interface DashboardData {
   compStockSold: number;
   compStockProduced: number;
   compStockRemaining: number;
+  compStockCapacity?: number;
   compItemPrice: number;
 
   faction: string;
